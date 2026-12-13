@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""Standalone CLI runner to test ESPN Live Sports PVR outside Kodi."""
+
+import argparse
+import os
+import sys
+
+# Ensure addon root is on sys.path
+ADDON_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ADDON_ROOT not in sys.path:
+    sys.path.insert(0, ADDON_ROOT)
+
+from resources.lib.leagues import DEFAULT_LEAGUE_KEYS
+from resources.lib.models import SyncConfig
+from resources.lib.sync import run_sync
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description="Run ESPN Live Sports PVR sync from the command line."
+    )
+    src = parser.add_mutually_exclusive_group(required=True)
+    src.add_argument("--m3u-url", help="Remote M3U/M3U8 playlist URL")
+    src.add_argument("--m3u-file", help="Local M3U/M3U8 playlist file path")
+    parser.add_argument(
+        "--output-dir",
+        default=os.path.join(ADDON_ROOT, "out"),
+        help="Directory to write channels.m3u8, epg.xml, and match_report.txt",
+    )
+    parser.add_argument(
+        "--leagues",
+        default=",".join(DEFAULT_LEAGUE_KEYS),
+        help="Comma-separated league keys (default: all supported leagues)",
+    )
+    parser.add_argument(
+        "--lookahead-days",
+        type=int,
+        default=0,
+        help="Extra days beyond today (default: 0)",
+    )
+    parser.add_argument(
+        "--max-feeds",
+        type=int,
+        default=1,
+        help="Max IPTV feeds per sporting event (default: 1)",
+    )
+    parser.add_argument(
+        "--regions",
+        default="US,CA,UK",
+        help="Comma-separated preferred region priority (default: US,CA,UK)",
+    )
+    parser.add_argument(
+        "--start-chno",
+        type=int,
+        default=900,
+        help="Starting PVR channel number (default: 900)",
+    )
+    args = parser.parse_args()
+
+    config = SyncConfig(
+        m3u_source_type=1 if args.m3u_file else 0,
+        m3u_url=args.m3u_url or "",
+        m3u_file=args.m3u_file or "",
+        enabled_leagues=[k.strip() for k in args.leagues.split(",") if k.strip()],
+        preferred_regions=[r.strip() for r in args.regions.split(",") if r.strip()],
+        max_feeds_per_event=args.max_feeds,
+        lookahead_days=args.lookahead_days,
+        channel_start_number=args.start_chno,
+        output_dir=args.output_dir,
+        addon_data_dir=args.output_dir,
+    )
+
+    result = run_sync(config)
+    print(f"Synced {len(result.matched_channels)} channels from {result.total_events} events.")
+    print(f"M3U8:   {result.m3u_output_path}")
+    print(f"XMLTV:  {result.epg_output_path}")
+    print(f"Report: {result.report_path}")
+    if result.league_errors:
+        print("League errors:", result.league_errors)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

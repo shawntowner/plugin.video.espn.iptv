@@ -1,0 +1,336 @@
+"""Generators for M3U8 playlists, XMLTV EPG, IPTV Manager JSON payloads, and match reports."""
+
+import os
+import urllib.parse
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, List, Optional
+from xml.sax.saxutils import escape as xml_escape
+
+from .models import MatchedEventChannel, SyncResult
+
+ADDON_ID = "plugin.video.espn.iptv"
+
+
+def _escape_m3u_attr(value: str) -> str:
+    return (value or "").replace('"', "'").replace("\r", " ").replace("\n", " ").strip()
+
+
+def _xmltv_time(dt: datetime) -> str:
+    utc_dt = dt.astimezone(timezone.utc) if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    return utc_dt.strftime("%Y%m%d%H%M%S +0000")
+
+
+def _iso_utc(dt: datetime) -> str:
+    utc_dt = dt.astimezone(timezone.utc) if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    return utc_dt.isoformat()
+
+
+def _resolve_stream_url(
+    mc: MatchedEventChannel,
+    stream_mode: int,
+    addon_id: str = ADDON_ID,
+) -> str:
+    if stream_mode == 1:
+        qs = urllib.parse.urlencode({"channel_id": mc.channel_id})
+        return f"plugin://{addon_id}/play?{qs}"
+    return mc.iptv_channel.url
+
+
+def _resolve_logo(mc: MatchedEventChannel) -> str:
+    return mc.event.logo_url or mc.iptv_channel.tvg_logo or ""
+
+
+def _build_event_description(mc: MatchedEventChannel) -> str:
+    ev = mc.event
+    parts: List[str] = [f"League: {ev.league_name}"]
+    if mc.matched_broadcast:
+        parts.append(f"Broadcast: {mc.matched_broadcast}")
+    elif ev.broadcast_names:
+        parts.append(f"Broadcast: {', '.join(ev.broadcast_names[:3])}")
+
+    if ev.status == "in_progress" and (ev.away_score or ev.home_score):
+        parts.append(
+            f"Live: {ev.away_short or ev.away_team} {ev.away_score} - "
+            f"{ev.home_short or ev.home_team} {ev.home_score} ({ev.status_detail})"
+        )
+    elif ev.status_detail:
+        parts.append(f"Status: {ev.status_detail}")
+
+    if ev.venue:
+        parts.append(f"Venue: {ev.venue}")
+
+    parts.append(f"IPTV Feed: {mc.iptv_channel.name}")
+    if ev.description and ev.description not in " | ".join(parts):
+        parts.append(ev.description)
+    return " | ".join(parts)
+
+
+def _build_event_subtitle(mc: MatchedEventChannel) -> str:
+    ev = mc.event
+    bits = [ev.league_name]
+    if mc.matched_broadcast:
+        bits.append(mc.matched_broadcast)
+    if ev.venue:
+        bits.append(ev.venue)
+    return " • ".join(bits)
+
+
+def _build_programmes_for_channel(
+    mc: MatchedEventChannel,
+    now_utc: datetime,
+) -> List[Dict[str, Any]]:
+    """Build Pre-Game, Live Event, and Post-Game EPG slots so the guide is never empty."""
+    ev = mc.event
+    logo = _resolve_logo(mc)
+    genres = ["Sports", ev.league_name]
+    programmes: List[Dict[str, Any]] = []
+
+    # 1. Pre-game placeholder from start of UTC day (or now - 1h) until event start
+    day_anchor = min(
+        now_utc.replace(minute=0, second=0, microsecond=0) - timedelta(hours=1),
+        ev.start_utc - timedelta(hours=1),
+    )
+    if ev.start_utc - day_anchor >= timedelta(minutes=15):
+        pre_start = max(day_anchor, ev.start_utc - timedelta(hours=12))
+        if ev.start_utc > pre_start:
+            start_hhmm = ev.start_utc.strftime("%H:%M UTC")
+            programmes.append(
+                {
+                    "start_dt": pre_start,
+                    "stop_dt": ev.start_utc,
+                    "title": f"Upcoming: {ev.name}",
+                    "subtitle": f"{ev.league_name} • Starts {start_hhmm}",
+                    "description": f"Scheduled {ev.league_name} coverage on {mc.matched_broadcast or 'IPTV'}. "
+                    + _build_event_description(mc),
+                    "genre": genres,
+                    "image": logo,
+                }
+            )
+
+    # 2. Main live event block
+    programmes.append(
+        {
+            "start_dt": ev.start_utc,
+            "stop_dt": ev.end_utc,
+            "title": ev.name,
+            "subtitle": _build_event_subtitle(mc),
+            "description": _build_event_description(mc),
+            "genre": genres,
+            "image": logo,
+        }
+    )
+
+    # 3. Post-game / overtime buffer block (2 hours)
+    programmes.append(
+        {
+            "start_dt": ev.end_utc,
+            "stop_dt": ev.end_utc + timedelta(hours=2),
+            "title": f"Post-Game / Extra Time: {ev.name}",
+            "subtitle": _build_event_subtitle(mc),
+            "description": f"Post-game coverage and overtime window for {ev.name}. "
+            + _build_event_description(mc),
+            "genre": genres,
+            "image": logo,
+        }
+    )
+    return programmes
+
+
+def build_m3u8(
+    matched_channels: List[MatchedEventChannel],
+    epg_url: str = "",
+    stream_mode: int = 0,
+    addon_id: str = ADDON_ID,
+) -> str:
+    """Generate an M3U8 playlist string for PVR IPTV Simple Client."""
+    header = "#EXTM3U"
+    if epg_url:
+        escaped_epg = _escape_m3u_attr(epg_url)
+        header = f'#EXTM3U url-tvg="{escaped_epg}" x-tvg-url="{escaped_epg}"'
+
+    lines: List[str] = [header]
+    for mc in matched_channels:
+        logo = _escape_m3u_attr(_resolve_logo(mc))
+        name = _escape_m3u_attr(mc.display_name)
+        group = _escape_m3u_attr(mc.group_name)
+        cid = _escape_m3u_attr(mc.channel_id)
+
+        extinf = (
+            f'#EXTINF:-1 tvg-id="{cid}" tvg-name="{name}" '
+            f'tvg-logo="{logo}" tvg-chno="{mc.channel_number}" '
+            f'group-title="{group}",{name}'
+        )
+        lines.append(extinf)
+
+        # Preserve Kodi/VLC stream properties for direct playback
+        if stream_mode == 0:
+            for k, v in mc.iptv_channel.kodi_props.items():
+                lines.append(f"#KODIPROP:{k}={v}")
+            for k, v in mc.iptv_channel.vlc_opts.items():
+                lines.append(f"#EXTVLCOPT:{k}={v}")
+
+        lines.append(_resolve_stream_url(mc, stream_mode=stream_mode, addon_id=addon_id))
+
+    return "\n".join(lines) + "\n"
+
+
+def build_xmltv(
+    matched_channels: List[MatchedEventChannel],
+    now_utc: Optional[datetime] = None,
+) -> str:
+    """Generate a standards-compliant XMLTV EPG document."""
+    now = now_utc or datetime.now(timezone.utc)
+    lines: List[str] = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<!DOCTYPE tv SYSTEM "xmltv.dtd">',
+        '<tv generator-info-name="ESPN Live Sports PVR" generator-info-url="https://github.com/townhaus/plugin.video.espn.iptv">',
+    ]
+
+    for mc in matched_channels:
+        cid = xml_escape(mc.channel_id, {'"': "&quot;"})
+        dname = xml_escape(mc.display_name)
+        logo = _resolve_logo(mc)
+        lines.append(f'  <channel id="{cid}">')
+        lines.append(f'    <display-name lang="en">{dname}</display-name>')
+        if logo:
+            lines.append(f'    <icon src="{xml_escape(logo, {chr(34): "&quot;"})}"/>')
+        lines.append("  </channel>")
+
+    for mc in matched_channels:
+        cid = xml_escape(mc.channel_id, {'"': "&quot;"})
+        for prog in _build_programmes_for_channel(mc, now):
+            start_s = _xmltv_time(prog["start_dt"])
+            stop_s = _xmltv_time(prog["stop_dt"])
+            lines.append(f'  <programme start="{start_s}" stop="{stop_s}" channel="{cid}">')
+            lines.append(f'    <title lang="en">{xml_escape(prog["title"])}</title>')
+            if prog.get("subtitle"):
+                lines.append(f'    <sub-title lang="en">{xml_escape(prog["subtitle"])}</sub-title>')
+            if prog.get("description"):
+                lines.append(f'    <desc lang="en">{xml_escape(prog["description"])}</desc>')
+            for genre in prog.get("genre") or []:
+                lines.append(f'    <category lang="en">{xml_escape(genre)}</category>')
+            if prog.get("image"):
+                lines.append(
+                    f'    <icon src="{xml_escape(prog["image"], {chr(34): "&quot;"})}"/>'
+                )
+            lines.append("  </programme>")
+
+    lines.append("</tv>\n")
+    return "\n".join(lines)
+
+
+def build_iptv_manager_channels(
+    matched_channels: List[MatchedEventChannel],
+    stream_mode: int = 0,
+    addon_id: str = ADDON_ID,
+) -> Dict[str, Any]:
+    """Build JSON payload for service.iptv.manager channels socket protocol (v1)."""
+    streams: List[Dict[str, Any]] = []
+    for mc in matched_channels:
+        groups = ["Live Sports"]
+        if mc.group_name and mc.group_name not in groups:
+            groups.append(mc.group_name)
+
+        kodiprops = dict(mc.iptv_channel.kodi_props)
+        # Map common #EXTVLCOPT headers into kodiprops if not already present
+        if "http-user-agent" in mc.iptv_channel.vlc_opts and "http-user-agent" not in kodiprops:
+            kodiprops["http-user-agent"] = mc.iptv_channel.vlc_opts["http-user-agent"]
+        if "http-referrer" in mc.iptv_channel.vlc_opts and "http-referrer" not in kodiprops:
+            kodiprops["http-referrer"] = mc.iptv_channel.vlc_opts["http-referrer"]
+
+        entry: Dict[str, Any] = {
+            "id": mc.channel_id,
+            "name": mc.display_name,
+            "preset": mc.channel_number,
+            "stream": _resolve_stream_url(mc, stream_mode=stream_mode, addon_id=addon_id),
+            "logo": _resolve_logo(mc),
+            "group": groups,
+        }
+        if kodiprops:
+            entry["kodiprops"] = kodiprops
+        streams.append(entry)
+
+    return {"version": 1, "streams": streams}
+
+
+def build_iptv_manager_epg(
+    matched_channels: List[MatchedEventChannel],
+    now_utc: Optional[datetime] = None,
+) -> Dict[str, Any]:
+    """Build JSON payload for service.iptv.manager EPG socket protocol (v1)."""
+    now = now_utc or datetime.now(timezone.utc)
+    epg: Dict[str, List[Dict[str, Any]]] = {}
+
+    for mc in matched_channels:
+        progs: List[Dict[str, Any]] = []
+        for prog in _build_programmes_for_channel(mc, now):
+            item: Dict[str, Any] = {
+                "start": _iso_utc(prog["start_dt"]),
+                "stop": _iso_utc(prog["stop_dt"]),
+                "title": prog["title"],
+                "subtitle": prog.get("subtitle", ""),
+                "description": prog.get("description", ""),
+                "genre": prog.get("genre", ["Sports"]),
+            }
+            if prog.get("image"):
+                item["image"] = prog["image"]
+            progs.append(item)
+        epg[mc.channel_id] = progs
+
+    return {"version": 1, "epg": epg}
+
+
+def build_match_report(result: SyncResult) -> str:
+    """Create a diagnostic report showing matched channels, unmatched events, and API errors."""
+    lines: List[str] = [
+        "=== ESPN Live Sports PVR — Sync Report ===",
+        f"Synced (UTC):       {result.synced_at_utc.strftime('%Y-%m-%d %H:%M:%S UTC')}",
+        f"Source M3U Channels:{result.total_m3u_channels}",
+        f"Events Discovered:  {result.total_events}",
+        f"Matched Channels:   {len(result.matched_channels)}",
+        f"Unmatched Events:   {len(result.unmatched_events)}",
+    ]
+    if result.m3u_output_path:
+        lines.append(f"M3U8 Output:        {result.m3u_output_path}")
+    if result.epg_output_path:
+        lines.append(f"XMLTV EPG Output:   {result.epg_output_path}")
+
+    if result.league_errors:
+        lines.append("")
+        lines.append("--- League Fetch Errors ---")
+        for league_key, err in sorted(result.league_errors.items()):
+            lines.append(f"  [{league_key}] {err}")
+
+    lines.append("")
+    lines.append("--- Matched Live Channels ---")
+    if not result.matched_channels:
+        lines.append("  (none)")
+    for mc in result.matched_channels:
+        start_s = mc.event.start_utc.strftime("%H:%M UTC")
+        lines.append(
+            f"  #{mc.channel_number:04d} | {mc.display_name} "
+            f"| {start_s} | Source: '{mc.iptv_channel.name}' "
+            f"({mc.match_reason}, score={mc.match_score})"
+        )
+
+    lines.append("")
+    lines.append("--- Unmatched Events (add custom mappings in aliases.json if needed) ---")
+    if not result.unmatched_events:
+        lines.append("  (none)")
+    for ev in result.unmatched_events:
+        start_s = ev.start_utc.strftime("%H:%M UTC")
+        bcasts = ", ".join(ev.broadcast_names) if ev.broadcast_names else "none listed"
+        lines.append(f"  [{ev.league_name}] {ev.name} ({start_s}) | Broadcasts: {bcasts}")
+
+    return "\n".join(lines) + "\n"
+
+
+def atomic_write_text(path: str, content: str) -> None:
+    """Atomically write UTF-8 text to disk so Kodi PVR never reads partial output."""
+    parent = os.path.dirname(os.path.abspath(path))
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    tmp_path = f"{path}.tmp"
+    with open(tmp_path, "w", encoding="utf-8") as f:
+        f.write(content)
+    os.replace(tmp_path, path)

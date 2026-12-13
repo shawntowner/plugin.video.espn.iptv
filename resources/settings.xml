@@ -1,0 +1,387 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<settings version="1">
+    <section id="plugin.video.espn.iptv">
+        <!-- Category 1: Source IPTV Playlist -->
+        <category id="source" label="30100" help="30101">
+            <group id="playlist" label="30102">
+                <setting id="m3u_source_type" type="integer" label="30110" help="30111">
+                    <level>0</level>
+                    <default>0</default>
+                    <constraints>
+                        <options>
+                            <option label="30112">0</option>
+                            <option label="30113">1</option>
+                        </options>
+                    </constraints>
+                    <control type="list" format="string"/>
+                </setting>
+                <setting id="m3u_url" type="string" label="30114" help="30115">
+                    <level>0</level>
+                    <default/>
+                    <constraints>
+                        <allowempty>true</allowempty>
+                    </constraints>
+                    <dependencies>
+                        <dependency type="visible" setting="m3u_source_type" operator="is">0</dependency>
+                    </dependencies>
+                    <control type="edit" format="string">
+                        <heading>30114</heading>
+                    </control>
+                </setting>
+                <setting id="m3u_file" type="path" label="30116" help="30117">
+                    <level>0</level>
+                    <default/>
+                    <constraints>
+                        <allowempty>true</allowempty>
+                        <masking>.m3u|.m3u8</masking>
+                    </constraints>
+                    <dependencies>
+                        <dependency type="visible" setting="m3u_source_type" operator="is">1</dependency>
+                    </dependencies>
+                    <control type="button" format="file">
+                        <heading>30116</heading>
+                    </control>
+                </setting>
+                <setting id="m3u_user_agent" type="string" label="30118" help="30119">
+                    <level>1</level>
+                    <default>Mozilla/5.0 (Kodi ESPN Live Sports PVR)</default>
+                    <constraints>
+                        <allowempty>true</allowempty>
+                    </constraints>
+                    <control type="edit" format="string">
+                        <heading>30118</heading>
+                    </control>
+                </setting>
+                <setting id="m3u_include_groups" type="string" label="30120" help="30121">
+                    <level>0</level>
+                    <default/>
+                    <constraints>
+                        <allowempty>true</allowempty>
+                    </constraints>
+                    <control type="edit" format="string">
+                        <heading>30120</heading>
+                    </control>
+                </setting>
+                <setting id="m3u_exclude_groups" type="string" label="30122" help="30123">
+                    <level>0</level>
+                    <default>VOD,Movies,Series,XXX,Adult,24/7</default>
+                    <constraints>
+                        <allowempty>true</allowempty>
+                    </constraints>
+                    <control type="edit" format="string">
+                        <heading>30122</heading>
+                    </control>
+                </setting>
+                <setting id="m3u_cache_minutes" type="integer" label="30124" help="30125">
+                    <level>1</level>
+                    <default>60</default>
+                    <constraints>
+                        <minimum>0</minimum>
+                        <step>5</step>
+                        <maximum>720</maximum>
+                    </constraints>
+                    <control type="slider" format="integer">
+                        <popup>false</popup>
+                    </control>
+                </setting>
+            </group>
+        </category>
+
+        <!-- Category 2: Sports & Leagues -->
+        <category id="leagues" label="30200" help="30201">
+            <group id="us_sports" label="30202">
+                <setting id="league_nfl" type="boolean" label="30210">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="league_nba" type="boolean" label="30211">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="league_wnba" type="boolean" label="30212">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="league_mlb" type="boolean" label="30213">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="league_nhl" type="boolean" label="30214">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="league_ncaaf" type="boolean" label="30215">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="league_ncaab" type="boolean" label="30216">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="league_ncaaw" type="boolean" label="30217">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="league_nwsl" type="boolean" label="30218">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+            </group>
+            <group id="soccer" label="30203">
+                <setting id="league_epl" type="boolean" label="30220">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="league_mls" type="boolean" label="30221">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="league_bundesliga" type="boolean" label="30222">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="league_ucl" type="boolean" label="30223">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+            </group>
+            <group id="golf" label="30204">
+                <setting id="league_pga" type="boolean" label="30230">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="league_lpga" type="boolean" label="30231">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+            </group>
+            <group id="motorsport" label="30205">
+                <setting id="league_f1" type="boolean" label="30240">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="league_indycar" type="boolean" label="30241">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="league_motogp" type="boolean" label="30242">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+            </group>
+        </category>
+
+        <!-- Category 3: Channel Matching & Naming -->
+        <category id="matching" label="30300" help="30301">
+            <group id="match_rules" label="30302">
+                <setting id="preferred_regions" type="string" label="30310" help="30311">
+                    <level>0</level>
+                    <default>US,CA,UK</default>
+                    <constraints>
+                        <allowempty>true</allowempty>
+                    </constraints>
+                    <control type="edit" format="string">
+                        <heading>30310</heading>
+                    </control>
+                </setting>
+                <setting id="prefer_direct_event_channels" type="boolean" label="30312" help="30313">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="max_feeds_per_event" type="integer" label="30314" help="30315">
+                    <level>0</level>
+                    <default>1</default>
+                    <constraints>
+                        <minimum>1</minimum>
+                        <step>1</step>
+                        <maximum>5</maximum>
+                    </constraints>
+                    <control type="slider" format="integer">
+                        <popup>false</popup>
+                    </control>
+                </setting>
+                <setting id="include_finished_hours" type="integer" label="30316" help="30317">
+                    <level>0</level>
+                    <default>2</default>
+                    <constraints>
+                        <minimum>0</minimum>
+                        <step>1</step>
+                        <maximum>24</maximum>
+                    </constraints>
+                    <control type="slider" format="integer">
+                        <popup>false</popup>
+                    </control>
+                </setting>
+                <setting id="lookahead_days" type="integer" label="30318" help="30319">
+                    <level>0</level>
+                    <default>0</default>
+                    <constraints>
+                        <minimum>0</minimum>
+                        <step>1</step>
+                        <maximum>3</maximum>
+                    </constraints>
+                    <control type="slider" format="integer">
+                        <popup>false</popup>
+                    </control>
+                </setting>
+            </group>
+            <group id="channel_layout" label="30303">
+                <setting id="channel_start_number" type="integer" label="30320" help="30321">
+                    <level>0</level>
+                    <default>900</default>
+                    <constraints>
+                        <minimum>1</minimum>
+                        <step>10</step>
+                        <maximum>9000</maximum>
+                    </constraints>
+                    <control type="edit" format="integer">
+                        <heading>30320</heading>
+                    </control>
+                </setting>
+                <setting id="group_mode" type="integer" label="30322" help="30323">
+                    <level>0</level>
+                    <default>1</default>
+                    <constraints>
+                        <options>
+                            <option label="30324">0</option>
+                            <option label="30325">1</option>
+                        </options>
+                    </constraints>
+                    <control type="list" format="string"/>
+                </setting>
+                <setting id="channel_name_format" type="integer" label="30326" help="30327">
+                    <level>0</level>
+                    <default>0</default>
+                    <constraints>
+                        <options>
+                            <option label="30328">0</option>
+                            <option label="30329">1</option>
+                            <option label="30330">2</option>
+                        </options>
+                    </constraints>
+                    <control type="list" format="string"/>
+                </setting>
+                <setting id="stream_mode" type="integer" label="30331" help="30332">
+                    <level>1</level>
+                    <default>0</default>
+                    <constraints>
+                        <options>
+                            <option label="30333">0</option>
+                            <option label="30334">1</option>
+                        </options>
+                    </constraints>
+                    <control type="list" format="string"/>
+                </setting>
+            </group>
+        </category>
+
+        <!-- Category 4: PVR, IPTV Manager & Service -->
+        <category id="pvr" label="30400" help="30401">
+            <group id="iptv_manager" label="30402">
+                <setting id="iptv.enabled" type="boolean" label="30410" help="30411">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="iptv.channels_uri" type="string" label="30412">
+                    <level>3</level>
+                    <default>plugin://plugin.video.espn.iptv/iptv/channels</default>
+                    <visible>false</visible>
+                    <control type="edit" format="string"/>
+                </setting>
+                <setting id="iptv.epg_uri" type="string" label="30413">
+                    <level>3</level>
+                    <default>plugin://plugin.video.espn.iptv/iptv/epg</default>
+                    <visible>false</visible>
+                    <control type="edit" format="string"/>
+                </setting>
+            </group>
+            <group id="output" label="30403">
+                <setting id="output_dir" type="path" label="30420" help="30421">
+                    <level>0</level>
+                    <default/>
+                    <constraints>
+                        <allowempty>true</allowempty>
+                        <writable>true</writable>
+                    </constraints>
+                    <control type="button" format="path">
+                        <heading>30420</heading>
+                    </control>
+                </setting>
+                <setting id="auto_refresh_enabled" type="boolean" label="30422" help="30423">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="refresh_interval_minutes" type="integer" label="30424" help="30425">
+                    <level>0</level>
+                    <default>60</default>
+                    <constraints>
+                        <minimum>15</minimum>
+                        <step>15</step>
+                        <maximum>360</maximum>
+                    </constraints>
+                    <dependencies>
+                        <dependency type="enable" setting="auto_refresh_enabled" operator="is">true</dependency>
+                    </dependencies>
+                    <control type="slider" format="integer">
+                        <popup>false</popup>
+                    </control>
+                </setting>
+                <setting id="startup_delay_seconds" type="integer" label="30426" help="30427">
+                    <level>1</level>
+                    <default>15</default>
+                    <constraints>
+                        <minimum>0</minimum>
+                        <step>5</step>
+                        <maximum>120</maximum>
+                    </constraints>
+                    <control type="slider" format="integer">
+                        <popup>false</popup>
+                    </control>
+                </setting>
+                <setting id="notify_on_refresh" type="boolean" label="30428">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+            </group>
+            <group id="actions" label="30404">
+                <setting id="action_refresh" type="action" label="30430" help="30431">
+                    <level>0</level>
+                    <data>RunPlugin(plugin://plugin.video.espn.iptv/?action=refresh)</data>
+                    <control type="button" format="action"/>
+                </setting>
+                <setting id="action_configure_iptvsimple" type="action" label="30432" help="30433">
+                    <level>0</level>
+                    <data>RunPlugin(plugin://plugin.video.espn.iptv/?action=configure_iptvsimple)</data>
+                    <control type="button" format="action"/>
+                </setting>
+                <setting id="action_view_report" type="action" label="30434" help="30435">
+                    <level>0</level>
+                    <data>RunPlugin(plugin://plugin.video.espn.iptv/?action=view_report)</data>
+                    <control type="button" format="action"/>
+                </setting>
+            </group>
+        </category>
+    </section>
+</settings>

@@ -1,0 +1,395 @@
+# Kodi Media Center language file
+# Addon Name: ESPN Live Sports PVR
+# Addon id: plugin.video.espn.iptv
+# Addon Provider: townhaus
+msgid ""
+msgstr ""
+"Project-Id-Version: plugin.video.espn.iptv\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: en_GB\n"
+
+msgctxt "#30100"
+msgid "Source Playlist"
+msgstr ""
+
+msgctxt "#30101"
+msgid "Configure the M3U/M3U8 IPTV channel list to match against ESPN schedules."
+msgstr ""
+
+msgctxt "#30102"
+msgid "M3U / M3U8 Source"
+msgstr ""
+
+msgctxt "#30110"
+msgid "Source Type"
+msgstr ""
+
+msgctxt "#30111"
+msgid "Load your IPTV playlist from a remote HTTP(S) URL or a local file."
+msgstr ""
+
+msgctxt "#30112"
+msgid "Remote URL"
+msgstr ""
+
+msgctxt "#30113"
+msgid "Local File"
+msgstr ""
+
+msgctxt "#30114"
+msgid "Playlist URL"
+msgstr ""
+
+msgctxt "#30115"
+msgid "HTTP or HTTPS URL of your M3U/M3U8 playlist."
+msgstr ""
+
+msgctxt "#30116"
+msgid "Playlist File"
+msgstr ""
+
+msgctxt "#30117"
+msgid "Path to a local .m3u or .m3u8 file."
+msgstr ""
+
+msgctxt "#30118"
+msgid "HTTP User-Agent"
+msgstr ""
+
+msgctxt "#30119"
+msgid "User-Agent header sent when downloading remote playlists."
+msgstr ""
+
+msgctxt "#30120"
+msgid "Include Groups (optional)"
+msgstr ""
+
+msgctxt "#30121"
+msgid "Comma-separated group-title keywords to include. Leave blank to search all groups."
+msgstr ""
+
+msgctxt "#30122"
+msgid "Exclude Groups"
+msgstr ""
+
+msgctxt "#30123"
+msgid "Comma-separated group-title keywords to ignore (e.g. VOD, Movies, Series)."
+msgstr ""
+
+msgctxt "#30124"
+msgid "Playlist Cache (minutes)"
+msgstr ""
+
+msgctxt "#30125"
+msgid "Reuse downloaded M3U playlist for this many minutes before re-fetching (0 = always fetch)."
+msgstr ""
+
+msgctxt "#30200"
+msgid "Leagues"
+msgstr ""
+
+msgctxt "#30201"
+msgid "Select which sports and leagues to fetch daily schedules for."
+msgstr ""
+
+msgctxt "#30202"
+msgid "Major US Sports"
+msgstr ""
+
+msgctxt "#30203"
+msgid "Soccer"
+msgstr ""
+
+msgctxt "#30204"
+msgid "Golf"
+msgstr ""
+
+msgctxt "#30205"
+msgid "Motorsport"
+msgstr ""
+
+msgctxt "#30210"
+msgid "NFL"
+msgstr ""
+
+msgctxt "#30211"
+msgid "NBA"
+msgstr ""
+
+msgctxt "#30212"
+msgid "WNBA"
+msgstr ""
+
+msgctxt "#30213"
+msgid "MLB"
+msgstr ""
+
+msgctxt "#30214"
+msgid "NHL"
+msgstr ""
+
+msgctxt "#30215"
+msgid "NCAA Football (NCAAF)"
+msgstr ""
+
+msgctxt "#30216"
+msgid "NCAA Men's Basketball (NCAAB)"
+msgstr ""
+
+msgctxt "#30217"
+msgid "NCAA Women's Basketball (NCAAW)"
+msgstr ""
+
+msgctxt "#30218"
+msgid "NWSL"
+msgstr ""
+
+msgctxt "#30220"
+msgid "English Premier League (EPL)"
+msgstr ""
+
+msgctxt "#30221"
+msgid "MLS"
+msgstr ""
+
+msgctxt "#30222"
+msgid "Bundesliga"
+msgstr ""
+
+msgctxt "#30223"
+msgid "UEFA Champions League"
+msgstr ""
+
+msgctxt "#30230"
+msgid "PGA Tour"
+msgstr ""
+
+msgctxt "#30231"
+msgid "LPGA Tour"
+msgstr ""
+
+msgctxt "#30240"
+msgid "Formula 1 (F1)"
+msgstr ""
+
+msgctxt "#30241"
+msgid "IndyCar"
+msgstr ""
+
+msgctxt "#30242"
+msgid "MotoGP"
+msgstr ""
+
+msgctxt "#30300"
+msgid "Matching & Channels"
+msgstr ""
+
+msgctxt "#30301"
+msgid "Tune how sporting events are matched to IPTV channels and named in Kodi PVR."
+msgstr ""
+
+msgctxt "#30302"
+msgid "Matching Preferences"
+msgstr ""
+
+msgctxt "#30303"
+msgid "PVR Channel Layout"
+msgstr ""
+
+msgctxt "#30310"
+msgid "Preferred Regions"
+msgstr ""
+
+msgctxt "#30311"
+msgid "Comma-separated priority list of region prefixes (e.g. US,CA,UK)."
+msgstr ""
+
+msgctxt "#30312"
+msgid "Prefer Direct Event / Team Channels"
+msgstr ""
+
+msgctxt "#30313"
+msgid "Prefer dedicated event or league-pass channels (e.g. NBA 04: Lakers vs Celtics) over generic network channels."
+msgstr ""
+
+msgctxt "#30314"
+msgid "Max Feeds Per Event"
+msgstr ""
+
+msgctxt "#30315"
+msgid "Number of IPTV channels to generate per sporting event (1 = best single feed)."
+msgstr ""
+
+msgctxt "#30316"
+msgid "Keep Finished Events (hours)"
+msgstr ""
+
+msgctxt "#30317"
+msgid "Keep completed games in the channel list for this many hours after finishing (0 = hide immediately)."
+msgstr ""
+
+msgctxt "#30318"
+msgid "Lookahead Days"
+msgstr ""
+
+msgctxt "#30319"
+msgid "Extra days beyond today to include in the generated lineup and EPG (0 = today only)."
+msgstr ""
+
+msgctxt "#30320"
+msgid "Starting Channel Number"
+msgstr ""
+
+msgctxt "#30321"
+msgid "First PVR channel number assigned to generated live sports channels."
+msgstr ""
+
+msgctxt "#30322"
+msgid "Channel Grouping"
+msgstr ""
+
+msgctxt "#30323"
+msgid "Group all events under one PVR group or separate groups per league."
+msgstr ""
+
+msgctxt "#30324"
+msgid "Single Group (Live Sports)"
+msgstr ""
+
+msgctxt "#30325"
+msgid "By League (Live Sports - NBA, etc.)"
+msgstr ""
+
+msgctxt "#30326"
+msgid "Channel Name Format"
+msgstr ""
+
+msgctxt "#30327"
+msgid "How each dynamic live channel is titled in Kodi Live TV."
+msgstr ""
+
+msgctxt "#30328"
+msgid "LEAGUE: Matchup (Network)"
+msgstr ""
+
+msgctxt "#30329"
+msgid "Matchup (Network)"
+msgstr ""
+
+msgctxt "#30330"
+msgid "LEAGUE: Matchup"
+msgstr ""
+
+msgctxt "#30331"
+msgid "Stream Playback Mode"
+msgstr ""
+
+msgctxt "#30332"
+msgid "Write direct IPTV stream URLs into the M3U or route playback through this plugin."
+msgstr ""
+
+msgctxt "#30333"
+msgid "Direct IPTV Stream URL (Recommended)"
+msgstr ""
+
+msgctxt "#30334"
+msgid "Plugin Proxy URL (plugin://)"
+msgstr ""
+
+msgctxt "#30400"
+msgid "PVR & Integration"
+msgstr ""
+
+msgctxt "#30401"
+msgid "Configure IPTV Manager, PVR IPTV Simple Client output files, and auto-refresh."
+msgstr ""
+
+msgctxt "#30402"
+msgid "IPTV Manager (service.iptv.manager)"
+msgstr ""
+
+msgctxt "#30403"
+msgid "Standalone M3U8 & XMLTV Output"
+msgstr ""
+
+msgctxt "#30404"
+msgid "Actions"
+msgstr ""
+
+msgctxt "#30410"
+msgid "Enable IPTV Manager Integration"
+msgstr ""
+
+msgctxt "#30411"
+msgid "Expose generated live sports channels and EPG to service.iptv.manager."
+msgstr ""
+
+msgctxt "#30412"
+msgid "IPTV Manager Channels URI"
+msgstr ""
+
+msgctxt "#30413"
+msgid "IPTV Manager EPG URI"
+msgstr ""
+
+msgctxt "#30420"
+msgid "Custom Output Folder (optional)"
+msgstr ""
+
+msgctxt "#30421"
+msgid "Folder where channels.m3u8 and epg.xml are written. Leave blank to use addon_data."
+msgstr ""
+
+msgctxt "#30422"
+msgid "Auto-Refresh in Background"
+msgstr ""
+
+msgctxt "#30423"
+msgid "Periodically regenerate channels.m3u8 and epg.xml while Kodi is running."
+msgstr ""
+
+msgctxt "#30424"
+msgid "Refresh Interval (minutes)"
+msgstr ""
+
+msgctxt "#30425"
+msgid "How often the background service refreshes ESPN schedules and M3U matches."
+msgstr ""
+
+msgctxt "#30426"
+msgid "Startup Delay (seconds)"
+msgstr ""
+
+msgctxt "#30427"
+msgid "Seconds to wait after Kodi starts before running the first sync."
+msgstr ""
+
+msgctxt "#30428"
+msgid "Show Notification After Sync"
+msgstr ""
+
+msgctxt "#30430"
+msgid "Refresh Channels & EPG Now"
+msgstr ""
+
+msgctxt "#30431"
+msgid "Immediately fetch today's events, match IPTV channels, and regenerate M3U8 and XMLTV."
+msgstr ""
+
+msgctxt "#30432"
+msgid "Configure PVR IPTV Simple Client"
+msgstr ""
+
+msgctxt "#30433"
+msgid "Point PVR IPTV Simple Client directly to this add-on's generated channels.m3u8 and epg.xml."
+msgstr ""
+
+msgctxt "#30434"
+msgid "View Last Sync & Match Report"
+msgstr ""
+
+msgctxt "#30435"
+msgid "Display matched channels and unmatched events from the most recent sync."
+msgstr ""
