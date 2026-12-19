@@ -25,6 +25,12 @@ def _iso_utc(dt: datetime) -> str:
     return utc_dt.isoformat()
 
 
+def _format_event_datetime(dt: datetime) -> str:
+    """Format a datetime as a human-readable date + time string for EPG/description text."""
+    utc_dt = dt.astimezone(timezone.utc) if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    return utc_dt.strftime("%a, %b %d, %Y at %I:%M %p UTC")
+
+
 def _resolve_stream_url(
     mc: MatchedEventChannel,
     stream_mode: int,
@@ -42,7 +48,8 @@ def _resolve_logo(mc: MatchedEventChannel) -> str:
 
 def _build_event_description(mc: MatchedEventChannel) -> str:
     ev = mc.event
-    parts: List[str] = [f"League: {ev.league_name}"]
+    dt_str = _format_event_datetime(ev.start_utc)
+    parts: List[str] = [f"Date/Time: {dt_str}", f"League: {ev.league_name}"]
     if mc.matched_broadcast:
         parts.append(f"Broadcast: {mc.matched_broadcast}")
     elif ev.broadcast_names:
@@ -67,7 +74,8 @@ def _build_event_description(mc: MatchedEventChannel) -> str:
 
 def _build_event_subtitle(mc: MatchedEventChannel) -> str:
     ev = mc.event
-    bits = [ev.league_name]
+    dt_str = _format_event_datetime(ev.start_utc)
+    bits = [dt_str, ev.league_name]
     if mc.matched_broadcast:
         bits.append(mc.matched_broadcast)
     if ev.venue:
@@ -93,13 +101,13 @@ def _build_programmes_for_channel(
     if ev.start_utc - day_anchor >= timedelta(minutes=15):
         pre_start = max(day_anchor, ev.start_utc - timedelta(hours=12))
         if ev.start_utc > pre_start:
-            start_hhmm = ev.start_utc.strftime("%H:%M UTC")
+            dt_str = _format_event_datetime(ev.start_utc)
             programmes.append(
                 {
                     "start_dt": pre_start,
                     "stop_dt": ev.start_utc,
                     "title": f"Upcoming: {ev.name}",
-                    "subtitle": f"{ev.league_name} • Starts {start_hhmm}",
+                    "subtitle": f"{ev.league_name} • Starts {dt_str}",
                     "description": f"Scheduled {ev.league_name} coverage on {mc.matched_broadcast or 'IPTV'}. "
                     + _build_event_description(mc),
                     "genre": genres,
