@@ -284,12 +284,18 @@
                     <default>0</default>
                     <constraints>
                         <options>
-                            <option label="30328">0</option>
-                            <option label="30329">1</option>
-                            <option label="30330">2</option>
+                            <option label="30335">0</option>
+                            <option label="30328">1</option>
+                            <option label="30329">2</option>
+                            <option label="30330">3</option>
                         </options>
                     </constraints>
                     <control type="list" format="integer"/>
+                </setting>
+                <setting id="generate_matchup_thumbnails" type="boolean" label="30336" help="30337">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
                 </setting>
                 <setting id="stream_mode" type="integer" label="30331" help="30332">
                     <level>1</level>
@@ -301,6 +307,66 @@
                         </options>
                     </constraints>
                     <control type="list" format="integer"/>
+                </setting>
+            </group>
+            <group id="health_check" label="30304">
+                <setting id="health_check_enabled" type="boolean" label="30340" help="30341">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="health_check_timeout" type="integer" label="30342" help="30343">
+                    <level>0</level>
+                    <default>5</default>
+                    <constraints>
+                        <minimum>2</minimum>
+                        <step>1</step>
+                        <maximum>15</maximum>
+                    </constraints>
+                    <dependencies>
+                        <dependency type="enable" setting="health_check_enabled" operator="is">true</dependency>
+                    </dependencies>
+                    <control type="slider" format="integer">
+                        <popup>false</popup>
+                    </control>
+                </setting>
+                <setting id="health_check_max_candidates" type="integer" label="30344" help="30345">
+                    <level>0</level>
+                    <default>5</default>
+                    <constraints>
+                        <minimum>1</minimum>
+                        <step>1</step>
+                        <maximum>15</maximum>
+                    </constraints>
+                    <dependencies>
+                        <dependency type="enable" setting="health_check_enabled" operator="is">true</dependency>
+                    </dependencies>
+                    <control type="slider" format="integer">
+                        <popup>false</popup>
+                    </control>
+                </setting>
+                <setting id="health_check_skip_unhealthy" type="boolean" label="30346" help="30347">
+                    <level>0</level>
+                    <default>false</default>
+                    <dependencies>
+                        <dependency type="enable" setting="health_check_enabled" operator="is">true</dependency>
+                    </dependencies>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="health_check_cache_minutes" type="integer" label="30348" help="30349">
+                    <level>1</level>
+                    <default>10</default>
+                    <constraints>
+                        <minimum>0</minimum>
+                        <step>5</step>
+                        <maximum>60</maximum>
+                    </constraints>
+                    <dependencies>
+                        <dependency type="enable" setting="health_check_enabled" operator="is">true</dependency>
+                    </dependencies>
+                    <control type="slider" format="integer">
+                        <popup>false</popup>
+                    </control>
                 </setting>
             </group>
         </category>

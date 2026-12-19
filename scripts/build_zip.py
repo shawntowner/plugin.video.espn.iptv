@@ -6,7 +6,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 ADDON_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-EXCLUDE_DIRS = {".git", "__pycache__", "dist", "out", "tests", ".pytest_cache", "scripts"}
+EXCLUDE_DIRS = {".git", "__pycache__", "dist", "docs", "out", "tests", ".pytest_cache", "scripts"}
 EXCLUDE_EXTS = {".pyc", ".pyo", ".zip"}
 
 

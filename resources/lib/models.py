@@ -4,6 +4,40 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Dict, List, Optional
 
+from .formatting import format_event_matchup
+
+
+@dataclass
+class ChannelHealth:
+    """Measured liveness, latency, and stream quality for an IPTV stream URL."""
+
+    url: str
+    alive: bool
+    status_code: int = 0
+    latency_ms: float = 0.0
+    stream_type: str = ""  # hls, mpegts, dash, video, passthrough, invalid, error
+    resolution_height: int = 0  # e.g. 2160, 1080, 720, 480 (from HLS when available)
+    fps: float = 0.0
+    bandwidth_kbps: int = 0
+    health_score: float = 0.0  # 0..100
+    error: str = ""
+    checked_at: float = 0.0
+
+    def summary(self) -> str:
+        """Compact human-readable health summary for reports and EPG info."""
+        if not self.alive:
+            return f"FAIL ({self.error or f'HTTP {self.status_code}' if self.status_code else 'unreachable'})"
+        parts = ["OK"]
+        if self.latency_ms > 0:
+            parts.append(f"{int(round(self.latency_ms))}ms")
+        if self.stream_type:
+            parts.append(self.stream_type.upper())
+        if self.resolution_height > 0:
+            parts.append(f"{self.resolution_height}p")
+        if self.fps >= 45:
+            parts.append(f"{int(round(self.fps))}fps")
+        return " ".join(parts)
+
 
 @dataclass
 class BroadcastInfo:
@@ -70,8 +104,23 @@ class SportEvent:
     away_score: str = ""
     broadcasts: List[BroadcastInfo] = field(default_factory=list)
     logo_url: str = ""
+    home_logo_url: str = ""
+    away_logo_url: str = ""
+    thumb_url: str = ""
+    home_team_id: str = ""
+    away_team_id: str = ""
     session_name: str = ""
     description: str = ""
+
+    @property
+    def matchup_title(self) -> str:
+        """Return 'Team vs Team' for team matchups or event name for non-team events."""
+        return format_event_matchup(
+            self.home_team,
+            self.away_team,
+            self.league_key,
+            self.name or self.short_name or f"{self.league_name} Event",
+        )
 
     @property
     def broadcast_names(self) -> List[str]:
@@ -99,6 +148,9 @@ class MatchedEventChannel:
     match_score: float = 0.0
     match_reason: str = ""
     feed_index: int = 1
+    thumbnail_url: str = ""
+    health: Optional[ChannelHealth] = None
+    health_note: str = ""
 
 
 @dataclass
@@ -125,13 +177,24 @@ class SyncConfig:
     lookahead_days: int = 0
     channel_start_number: int = 900
     group_mode: int = 1  # 0=Single "Live Sports", 1=By League
-    channel_name_format: int = 0  # 0=LEAGUE: Matchup (Net), 1=Matchup (Net), 2=LEAGUE: Matchup
+    # 0=Detailed (Team vs Team at Time on Date at Location)
+    # 1=LEAGUE: Matchup (Net), 2=Matchup (Net), 3=LEAGUE: Matchup
+    channel_name_format: int = 0
     stream_mode: int = 0  # 0=Direct URL, 1=plugin:// proxy
+    display_timezone: str = ""  # "" = local system timezone, "UTC", or IANA zone name
+
+    generate_matchup_thumbnails: bool = True
+    health_check_enabled: bool = True
+    health_check_timeout: int = 5
+    health_check_max_candidates: int = 5
+    health_check_skip_unhealthy: bool = False
+    health_check_cache_minutes: int = 10
 
     iptv_manager_enabled: bool = True
     iptvsimple_auto_config: bool = True
     output_dir: str = ""
     addon_data_dir: str = ""
+    addon_profile_uri: str = ""
     notify_on_refresh: bool = True
 
 
@@ -148,3 +211,7 @@ class SyncResult:
     m3u_output_path: Optional[str] = None
     epg_output_path: Optional[str] = None
     report_path: Optional[str] = None
+    health_checked_count: int = 0
+    health_healthy_count: int = 0
+    health_promoted_count: int = 0
+    thumbnails_generated_count: int = 0

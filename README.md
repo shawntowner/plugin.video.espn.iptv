@@ -2,7 +2,7 @@
 
 A Kodi add-on (Kodi 19 Matrix / 20 Nexus / 21 Omega / 22 Piers) that queries **TheSportsDB v2 API** (league schedules, daily TV broadcast listings, and live scores), matches today's sporting events against your IPTV M3U/M3U8 channel list, and dynamically generates **Live TV channels + XMLTV EPG** for Kodi PVR via both **PVR IPTV Simple Client** (`pvr.iptvsimple`) and **IPTV Manager** (`service.iptv.manager`).
 
-> **Zero external Python dependencies:** Uses only Python 3 standard library modules (`urllib`, `json`, `socket`, `xml`, `concurrent.futures`).
+> **Zero required external Python dependencies:** Runs on Python 3 standard library modules (`urllib`, `json`, `socket`, `xml`, `zlib`, `concurrent.futures`), and optionally accelerates image compositing when Kodi's `script.module.pil` (Pillow) is installed.
 > **Requires a paid TheSportsDB v2 API key** (passed via the `X-API-KEY` HTTP header).
 
 ---
@@ -27,7 +27,16 @@ All requests authenticate with `X-API-KEY: <your_api_key>` against `https://www.
 - `GET /filter/tv/day/{YYYY-MM-DD}` — daily TV broadcast listings across networks and regions
 - `GET /livescore/all` — real-time scores and live status overlay
 - `GET /schedule/next/league/{idLeague}` & `GET /schedule/previous/league/{idLeague}` — upcoming, live, and recently completed league events
+- `GET /list/teams/{idLeague}` — lazy team badge lookup when schedule records omit home/away badges
 - `GET /all/leagues` — lazy lookup for leagues without a static ID (e.g. NCAAW)
+
+---
+
+## Channel Appearance, Dual-Team Thumbnails & Health Checker
+
+- **Detailed Channel Listings**: Channels default to `Team vs Team (or Event Name) at Time on Date at Location` in local time (e.g. `Los Angeles Lakers vs Boston Celtics at 7:30 PM EST on Dec 19, 2026 at TD Garden (Boston, United States)`), with compact formats still selectable in settings.
+- **Dual-Team Matchup Thumbnails**: Automatically downloads and caches both teams' badges, compositing them side-by-side onto a styled 16:9 `"VS"` matchup graphic (`thumbs/matchups/`) using Pillow (`script.module.pil`) when installed or a built-in pure-Python PNG compositor fallback.
+- **Channel Health Checker**: Probes top-ranked candidate streams (respecting per-host concurrency limits and caching) to verify HTTP reachability, reject HTML/error pages, validate HLS variants & live segments (extracting actual resolution, FPS, and bitrate) or MPEG-TS sync bytes, and automatically promote healthy/higher-quality feeds over dead or sluggish ones.
 
 ---
 
@@ -71,7 +80,7 @@ Kodi will offer the update automatically.
    ```bash
    python3 scripts/build_zip.py
    ```
-2. In Kodi: **Add-ons → Install from zip file** → select `dist/plugin.video.espn.iptv-2.0.2.zip`.
+2. In Kodi: **Add-ons → Install from zip file** → select `dist/plugin.video.espn.iptv-2.1.0.zip`.
 3. Open **SportsDB Live Sports PVR → Configure**:
    - **TheSportsDB v2 API**: Enter your **TheSportsDB API Key (`X-API-KEY`)**.
    - **Source Playlist**: Choose **Remote URL** or **Local File** and point to your `.m3u` / `.m3u8` playlist.

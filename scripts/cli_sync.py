@@ -60,6 +60,45 @@ def main() -> int:
         default=900,
         help="Starting PVR channel number (default: 900)",
     )
+    parser.add_argument(
+        "--channel-name-format",
+        type=int,
+        default=0,
+        choices=[0, 1, 2, 3],
+        help="0=Team vs Team at Time on Date at Location (default), 1=LEAGUE: Matchup (Net), 2=Matchup (Net), 3=LEAGUE: Matchup",
+    )
+    parser.add_argument(
+        "--timezone",
+        default="",
+        help="Display timezone (default: local system timezone; e.g. 'UTC', 'America/New_York')",
+    )
+    parser.add_argument(
+        "--no-thumbnails",
+        action="store_true",
+        help="Disable dual-team matchup thumbnail generation",
+    )
+    parser.add_argument(
+        "--no-health-check",
+        action="store_true",
+        help="Disable IPTV stream health probing",
+    )
+    parser.add_argument(
+        "--health-timeout",
+        type=int,
+        default=5,
+        help="Health check timeout in seconds (default: 5)",
+    )
+    parser.add_argument(
+        "--health-max-candidates",
+        type=int,
+        default=5,
+        help="Max candidate IPTV channels to probe per event (default: 5)",
+    )
+    parser.add_argument(
+        "--skip-unhealthy",
+        action="store_true",
+        help="Exclude events when all candidate streams fail health checks",
+    )
     args = parser.parse_args()
 
     if not (args.api_key or "").strip():
@@ -75,12 +114,26 @@ def main() -> int:
         max_feeds_per_event=args.max_feeds,
         lookahead_days=args.lookahead_days,
         channel_start_number=args.start_chno,
+        channel_name_format=args.channel_name_format,
+        display_timezone=args.timezone,
+        generate_matchup_thumbnails=not args.no_thumbnails,
+        health_check_enabled=not args.no_health_check,
+        health_check_timeout=args.health_timeout,
+        health_check_max_candidates=args.health_max_candidates,
+        health_check_skip_unhealthy=args.skip_unhealthy,
         output_dir=args.output_dir,
         addon_data_dir=args.output_dir,
     )
 
     result = run_sync(config)
     print(f"Synced {len(result.matched_channels)} channels from {result.total_events} events.")
+    if result.health_checked_count > 0:
+        print(
+            f"Health: {result.health_healthy_count}/{result.health_checked_count} unique streams healthy "
+            f"({result.health_promoted_count} upgraded)"
+        )
+    if result.thumbnails_generated_count > 0:
+        print(f"Thumbs: {result.thumbnails_generated_count} dual-team matchup thumbnails generated")
     print(f"M3U8:   {result.m3u_output_path}")
     print(f"XMLTV:  {result.epg_output_path}")
     print(f"Report: {result.report_path}")

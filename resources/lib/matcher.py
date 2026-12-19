@@ -7,8 +7,10 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from .formatting import format_event_listing
+from .health_checker import ChannelHealthChecker
 from .leagues import LEAGUES_BY_KEY
-from .models import IPTVChannel, MatchedEventChannel, SportEvent, SyncConfig
+from .models import ChannelHealth, IPTVChannel, MatchedEventChannel, SportEvent, SyncConfig
 
 
 @dataclass(frozen=True)
@@ -29,7 +31,7 @@ BUILTIN_NETWORK_RULES: List[NetworkRule] = [
         canonical="ESPN",
         network_names=("espn", "espn hd", "espn usa", "espn us"),
         channel_regexes=(r"^espn(?:\s+(?:usa|us|1|network|television))?$",),
-        exclude_regexes=(r"espn\s*[234u\+]|\bespnews\b|espn\s*(?:plus|deportes|play|sec|acc|goal|classic)",),
+        exclude_regexes=(r"espn\s*(?:[234u]\b|\+)|\bespnews\b|espn\s*(?:plus|deportes|play|sec|acc|goal|classic)",),
         preferred_region="US",
     ),
     NetworkRule(
@@ -776,18 +778,29 @@ class EventMatcher:
     def _format_channel_name(
         self, event: SportEvent, broadcast_label: str, feed_index: int
     ) -> str:
-        matchup = event.short_name or event.name
         fmt = self.config.channel_name_format
-        if fmt == 1:
-            base = f"{matchup} ({broadcast_label})" if broadcast_label else matchup
-        elif fmt == 2:
-            base = f"{event.league_name}: {matchup}"
-        else:
-            base = (
-                f"{event.league_name}: {matchup} ({broadcast_label})"
-                if broadcast_label
-                else f"{event.league_name}: {matchup}"
+        if fmt == 0:
+            base = format_event_listing(
+                home_team=event.home_team,
+                away_team=event.away_team,
+                league_key=event.league_key,
+                event_name=event.name or event.short_name or f"{event.league_name} Event",
+                start_utc=event.start_utc,
+                venue=event.venue,
+                tz_name=self.config.display_timezone,
             )
+        else:
+            matchup = event.short_name or event.name
+            if fmt == 2:
+                base = f"{matchup} ({broadcast_label})" if broadcast_label else matchup
+            elif fmt == 3:
+                base = f"{event.league_name}: {matchup}"
+            else:
+                base = (
+                    f"{event.league_name}: {matchup} ({broadcast_label})"
+                    if broadcast_label
+                    else f"{event.league_name}: {matchup}"
+                )
         if feed_index > 1:
             base = f"{base} [Feed {feed_index}]"
         return base
@@ -801,6 +814,7 @@ class EventMatcher:
         self,
         events: Sequence[SportEvent],
         now_utc: Optional[datetime] = None,
+        health_checker: Optional[ChannelHealthChecker] = None,
     ) -> Tuple[List[MatchedEventChannel], List[SportEvent]]:
         """Match all active/scheduled events to IPTV channels and assign PVR channel numbers."""
         now = now_utc or datetime.now(timezone.utc)
@@ -810,7 +824,9 @@ class EventMatcher:
         unmatched: List[SportEvent] = []
         chno = max(1, self.config.channel_start_number)
         max_feeds = max(1, self.config.max_feeds_per_event)
+        max_probe_candidates = max(max_feeds, max(1, self.config.health_check_max_candidates))
 
+        ranked_events: List[Tuple[SportEvent, List[Tuple[float, IPTVChannel, str, str]]]] = []
         for event in events:
             # Drop old finished events based on configured retention window
             if event.status == "final":
@@ -821,9 +837,42 @@ class EventMatcher:
             if not ranked:
                 unmatched.append(event)
                 continue
+            ranked_events.append((event, ranked))
 
-            selected = ranked[:max_feeds]
-            for feed_idx, (score, ch, b_label, reason) in enumerate(selected, start=1):
+        # Pre-probe unique top candidate streams across all events in a single bounded batch
+        if health_checker is not None and ranked_events:
+            channels_to_probe: List[IPTVChannel] = []
+            for _event, ranked in ranked_events:
+                for _score, ch, _b_label, _reason in ranked[:max_probe_candidates]:
+                    channels_to_probe.append(ch)
+            health_checker.probe_channels(channels_to_probe)
+
+        for event, ranked in ranked_events:
+            selected_entries: List[
+                Tuple[float, IPTVChannel, str, str, Optional[ChannelHealth], str]
+            ] = []
+
+            if health_checker is not None:
+                checked = health_checker.select_best_candidates(
+                    ranked,
+                    max_feeds=max_feeds,
+                    max_candidates=max_probe_candidates,
+                    skip_unhealthy=self.config.health_check_skip_unhealthy,
+                )
+                if not checked:
+                    unmatched.append(event)
+                    continue
+                selected_entries = [
+                    (score, ch, b_label, reason, health, note)
+                    for score, ch, b_label, reason, health, note in checked
+                ]
+            else:
+                for score, ch, b_label, reason in ranked[:max_feeds]:
+                    selected_entries.append((score, ch, b_label, reason, None, ""))
+
+            for feed_idx, (score, ch, b_label, reason, health, note) in enumerate(
+                selected_entries, start=1
+            ):
                 suffix = f"_f{feed_idx}" if feed_idx > 1 else ""
                 channel_id = f"sportsdb.iptv.{event.event_id}{suffix}"
                 display_name = self._format_channel_name(event, b_label, feed_idx)
@@ -839,6 +888,8 @@ class EventMatcher:
                         match_score=round(score, 2),
                         match_reason=reason,
                         feed_index=feed_idx,
+                        health=health,
+                        health_note=note,
                     )
                 )
                 chno += 1

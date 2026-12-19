@@ -210,6 +210,10 @@ msgctxt "#30303"
 msgid "PVR Channel Layout"
 msgstr ""
 
+msgctxt "#30304"
+msgid "Channel Health Checker"
+msgstr ""
+
 msgctxt "#30310"
 msgid "Preferred Regions"
 msgstr ""
@@ -308,6 +312,58 @@ msgstr ""
 
 msgctxt "#30334"
 msgid "Plugin Proxy URL (plugin://)"
+msgstr ""
+
+msgctxt "#30335"
+msgid "Team vs Team at Time on Date at Location"
+msgstr ""
+
+msgctxt "#30336"
+msgid "Generate Dual-Team Thumbnails"
+msgstr ""
+
+msgctxt "#30337"
+msgid "Create a side-by-side matchup thumbnail featuring both teams' badges for team events."
+msgstr ""
+
+msgctxt "#30340"
+msgid "Check Stream Health Before Selecting"
+msgstr ""
+
+msgctxt "#30341"
+msgid "Probe candidate IPTV streams for availability, latency, and real video quality so the healthiest channel is selected."
+msgstr ""
+
+msgctxt "#30342"
+msgid "Health Check Timeout (seconds)"
+msgstr ""
+
+msgctxt "#30343"
+msgid "Maximum seconds to wait for each candidate IPTV stream to respond during a health check."
+msgstr ""
+
+msgctxt "#30344"
+msgid "Max Candidate Channels to Probe"
+msgstr ""
+
+msgctxt "#30345"
+msgid "Maximum top-ranked IPTV candidates to probe per sporting event."
+msgstr ""
+
+msgctxt "#30346"
+msgid "Exclude Events With No Healthy Stream"
+msgstr ""
+
+msgctxt "#30347"
+msgid "Omit an event from Live TV if every candidate IPTV stream fails the health check (off = fall back to top ranked feed)."
+msgstr ""
+
+msgctxt "#30348"
+msgid "Health Check Cache (minutes)"
+msgstr ""
+
+msgctxt "#30349"
+msgid "Reuse recent channel health results for this many minutes during automatic syncs (manual refresh always probes fresh)."
 msgstr ""
 
 msgctxt "#30400"

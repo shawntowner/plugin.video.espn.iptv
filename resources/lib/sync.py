@@ -15,11 +15,14 @@ from .generators import (
     build_m3u8,
     build_match_report,
     build_xmltv,
+    resolve_channel_logo,
 )
+from .health_checker import HEALTH_CACHE_FILENAME, ChannelHealthChecker
 from .leagues import DEFAULT_LEAGUE_KEYS
 from .m3u_parser import load_m3u_text, parse_m3u_content
 from .matcher import EventMatcher, load_custom_aliases
 from .models import SyncConfig, SyncResult
+from .thumbnails import MatchupThumbnailGenerator
 
 CACHE_FILENAME = "iptv_manager_cache.json"
 M3U_OUT_FILENAME = "channels.m3u8"
@@ -57,6 +60,9 @@ def run_sync(
     http_get_bytes: Optional[Callable[[str, Dict[str, str]], bytes]] = None,
     now_utc: Optional[datetime] = None,
     addon_id: str = ADDON_ID,
+    health_checker: Optional[ChannelHealthChecker] = None,
+    thumbnail_generator: Optional[MatchupThumbnailGenerator] = None,
+    bypass_health_cache: bool = False,
 ) -> SyncResult:
     """Execute full sync pipeline and write M3U8, XMLTV EPG, IPTV Manager cache, and report."""
     now = now_utc or datetime.now(timezone.utc)
@@ -95,10 +101,52 @@ def run_sync(
     )
     events, league_errors = client.fetch_all(leagues, target_dates)
 
-    # 3. Match events against IPTV channels
+    # 3. Match events against IPTV channels (with optional live stream health checks)
+    active_health_checker = health_checker
+    if active_health_checker is None and config.health_check_enabled:
+        health_cache_path = os.path.join(addon_data_dir, HEALTH_CACHE_FILENAME)
+        active_health_checker = ChannelHealthChecker(
+            timeout=config.health_check_timeout,
+            user_agent=config.m3u_user_agent,
+            cache_path=health_cache_path,
+            cache_minutes=config.health_check_cache_minutes,
+            bypass_cache=bypass_health_cache,
+        )
+
     custom_aliases = load_custom_aliases(addon_data_dir)
     matcher = EventMatcher(iptv_channels, config, custom_aliases=custom_aliases)
-    matched, unmatched = matcher.match_all(events, now_utc=now)
+    matched, unmatched = matcher.match_all(
+        events,
+        now_utc=now,
+        health_checker=active_health_checker,
+    )
+
+    health_checked_count = 0
+    health_healthy_count = 0
+    if active_health_checker is not None:
+        health_checked_count, health_healthy_count = active_health_checker.stats()
+        active_health_checker.save_disk_cache()
+
+    health_promoted_count = sum(
+        1
+        for mc in matched
+        if mc.health_note
+        and (
+            mc.health_note.startswith("Promoted over")
+            or mc.health_note.startswith("Preferred healthier")
+        )
+    )
+
+    # 3b. Generate dual-team matchup thumbnails for matched team events
+    thumbnails_generated_count = 0
+    active_thumb_gen = thumbnail_generator
+    if active_thumb_gen is None and config.generate_matchup_thumbnails:
+        active_thumb_gen = MatchupThumbnailGenerator(
+            addon_data_dir=addon_data_dir,
+            addon_profile_uri=config.addon_profile_uri,
+        )
+    if active_thumb_gen is not None and matched:
+        thumbnails_generated_count = active_thumb_gen.populate_thumbnails(matched)
 
     # 4. Generate & write M3U8 and XMLTV EPG atomically
     m3u_out_path = os.path.join(output_dir, M3U_OUT_FILENAME)
@@ -112,7 +160,7 @@ def run_sync(
         stream_mode=config.stream_mode,
         addon_id=addon_id,
     )
-    xmltv_content = build_xmltv(matched, now_utc=now)
+    xmltv_content = build_xmltv(matched, now_utc=now, tz_name=config.display_timezone)
     atomic_write_text(m3u_out_path, m3u_content)
     atomic_write_text(epg_out_path, xmltv_content)
 
@@ -120,13 +168,15 @@ def run_sync(
     iptv_channels_payload = build_iptv_manager_channels(
         matched, stream_mode=config.stream_mode, addon_id=addon_id
     )
-    iptv_epg_payload = build_iptv_manager_epg(matched, now_utc=now)
+    iptv_epg_payload = build_iptv_manager_epg(
+        matched, now_utc=now, tz_name=config.display_timezone
+    )
     stream_map: Dict[str, Dict[str, Any]] = {}
     for mc in matched:
         stream_map[mc.channel_id] = {
             "url": mc.iptv_channel.url,
             "name": mc.display_name,
-            "logo": mc.event.logo_url or mc.iptv_channel.tvg_logo,
+            "logo": resolve_channel_logo(mc),
             "kodi_props": mc.iptv_channel.kodi_props,
             "vlc_opts": mc.iptv_channel.vlc_opts,
         }
@@ -150,8 +200,12 @@ def run_sync(
         m3u_output_path=m3u_out_path,
         epg_output_path=epg_out_path,
         report_path=report_path,
+        health_checked_count=health_checked_count,
+        health_healthy_count=health_healthy_count,
+        health_promoted_count=health_promoted_count,
+        thumbnails_generated_count=thumbnails_generated_count,
     )
-    atomic_write_text(report_path, build_match_report(result))
+    atomic_write_text(report_path, build_match_report(result, tz_name=config.display_timezone))
     return result
 
 

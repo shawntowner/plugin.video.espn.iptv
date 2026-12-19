@@ -50,7 +50,8 @@ def _split_csv(value: str) -> List[str]:
 def load_config_from_kodi(addon: Optional[xbmcaddon.Addon] = None) -> SyncConfig:
     """Read all add-on settings from Kodi into a SyncConfig instance."""
     ad = addon or get_addon()
-    addon_data = translate_path(ad.getAddonInfo("profile"))
+    profile_uri = ad.getAddonInfo("profile")
+    addon_data = translate_path(profile_uri)
     os.makedirs(addon_data, exist_ok=True)
 
     enabled_leagues: List[str] = []
@@ -59,6 +60,8 @@ def load_config_from_kodi(addon: Optional[xbmcaddon.Addon] = None) -> SyncConfig
             enabled_leagues.append(league.key)
 
     raw_m3u_file = ad.getSettingString("m3u_file")
+    hc_timeout = ad.getSettingInt("health_check_timeout")
+    hc_max_candidates = ad.getSettingInt("health_check_max_candidates")
 
     return SyncConfig(
         sportsdb_api_key=ad.getSettingString("sportsdb_api_key").strip(),
@@ -80,11 +83,18 @@ def load_config_from_kodi(addon: Optional[xbmcaddon.Addon] = None) -> SyncConfig
         group_mode=ad.getSettingInt("group_mode"),
         channel_name_format=ad.getSettingInt("channel_name_format"),
         stream_mode=ad.getSettingInt("stream_mode"),
+        generate_matchup_thumbnails=ad.getSettingBool("generate_matchup_thumbnails"),
+        health_check_enabled=ad.getSettingBool("health_check_enabled"),
+        health_check_timeout=max(2, hc_timeout if hc_timeout > 0 else 5),
+        health_check_max_candidates=max(1, hc_max_candidates if hc_max_candidates > 0 else 5),
+        health_check_skip_unhealthy=ad.getSettingBool("health_check_skip_unhealthy"),
+        health_check_cache_minutes=max(0, ad.getSettingInt("health_check_cache_minutes")),
         iptv_manager_enabled=ad.getSettingBool("iptv_enabled"),
         # Output always goes to the add-on data folder so PVR IPTV Simple Client
         # can be pointed at a fixed, known location automatically.
         output_dir="",
         addon_data_dir=addon_data,
+        addon_profile_uri=profile_uri,
         iptvsimple_auto_config=ad.getSettingBool("iptvsimple_auto_config"),
         notify_on_refresh=ad.getSettingBool("notify_on_refresh"),
     )

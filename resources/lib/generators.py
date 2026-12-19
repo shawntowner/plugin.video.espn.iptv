@@ -6,6 +6,11 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 from xml.sax.saxutils import escape as xml_escape
 
+from .formatting import (
+    format_event_datetime,
+    format_event_listing,
+    format_event_time_and_date,
+)
 from .models import MatchedEventChannel, SyncResult
 
 ADDON_ID = "plugin.video.espn.iptv"
@@ -25,10 +30,9 @@ def _iso_utc(dt: datetime) -> str:
     return utc_dt.isoformat()
 
 
-def _format_event_datetime(dt: datetime) -> str:
-    """Format a datetime as a human-readable date + time string for EPG/description text."""
-    utc_dt = dt.astimezone(timezone.utc) if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
-    return utc_dt.strftime("%a, %b %d, %Y at %I:%M %p UTC")
+def _format_event_datetime(dt: datetime, tz_name: str = "") -> str:
+    """Format a datetime as a human-readable time + date string for EPG/description text."""
+    return format_event_datetime(dt, tz_name=tz_name)
 
 
 def _resolve_stream_url(
@@ -42,14 +46,33 @@ def _resolve_stream_url(
     return mc.iptv_channel.url
 
 
+def resolve_channel_logo(mc: MatchedEventChannel) -> str:
+    """Resolve best channel thumbnail/logo (preferring dual-team matchup graphic)."""
+    return (
+        mc.thumbnail_url
+        or mc.event.thumb_url
+        or mc.event.logo_url
+        or mc.iptv_channel.tvg_logo
+        or ""
+    )
+
+
 def _resolve_logo(mc: MatchedEventChannel) -> str:
-    return mc.event.logo_url or mc.iptv_channel.tvg_logo or ""
+    return resolve_channel_logo(mc)
 
 
-def _build_event_description(mc: MatchedEventChannel) -> str:
+def _build_event_description(mc: MatchedEventChannel, tz_name: str = "") -> str:
     ev = mc.event
-    dt_str = _format_event_datetime(ev.start_utc)
-    parts: List[str] = [f"Date/Time: {dt_str}", f"League: {ev.league_name}"]
+    listing = format_event_listing(
+        home_team=ev.home_team,
+        away_team=ev.away_team,
+        league_key=ev.league_key,
+        event_name=ev.name or ev.short_name or f"{ev.league_name} Event",
+        start_utc=ev.start_utc,
+        venue=ev.venue,
+        tz_name=tz_name,
+    )
+    parts: List[str] = [listing, f"League: {ev.league_name}"]
     if mc.matched_broadcast:
         parts.append(f"Broadcast: {mc.matched_broadcast}")
     elif ev.broadcast_names:
@@ -63,35 +86,37 @@ def _build_event_description(mc: MatchedEventChannel) -> str:
     elif ev.status_detail:
         parts.append(f"Status: {ev.status_detail}")
 
-    if ev.venue:
-        parts.append(f"Venue: {ev.venue}")
-
     parts.append(f"IPTV Feed: {mc.iptv_channel.name}")
+    if mc.health is not None:
+        parts.append(f"Health: {mc.health.summary()}")
     if ev.description and ev.description not in " | ".join(parts):
         parts.append(ev.description)
     return " | ".join(parts)
 
 
-def _build_event_subtitle(mc: MatchedEventChannel) -> str:
+def _build_event_subtitle(mc: MatchedEventChannel, tz_name: str = "") -> str:
     ev = mc.event
-    dt_str = _format_event_datetime(ev.start_utc)
-    bits = [dt_str, ev.league_name]
-    if mc.matched_broadcast:
-        bits.append(mc.matched_broadcast)
+    dt_str = _format_event_datetime(ev.start_utc, tz_name=tz_name)
+    bits = [dt_str]
     if ev.venue:
         bits.append(ev.venue)
+    bits.append(ev.league_name)
+    if mc.matched_broadcast:
+        bits.append(mc.matched_broadcast)
     return " • ".join(bits)
 
 
 def _build_programmes_for_channel(
     mc: MatchedEventChannel,
     now_utc: datetime,
+    tz_name: str = "",
 ) -> List[Dict[str, Any]]:
     """Build Pre-Game, Live Event, and Post-Game EPG slots so the guide is never empty."""
     ev = mc.event
     logo = _resolve_logo(mc)
     genres = ["Sports", ev.league_name]
     programmes: List[Dict[str, Any]] = []
+    title_label = ev.matchup_title
 
     # 1. Pre-game placeholder from start of UTC day (or now - 1h) until event start
     day_anchor = min(
@@ -101,15 +126,19 @@ def _build_programmes_for_channel(
     if ev.start_utc - day_anchor >= timedelta(minutes=15):
         pre_start = max(day_anchor, ev.start_utc - timedelta(hours=12))
         if ev.start_utc > pre_start:
-            dt_str = _format_event_datetime(ev.start_utc)
+            time_str, date_str = format_event_time_and_date(ev.start_utc, tz_name=tz_name)
+            pre_sub = f"Starts at {time_str} on {date_str}"
+            if ev.venue:
+                pre_sub = f"{pre_sub} at {ev.venue}"
+            pre_sub = f"{pre_sub} • {ev.league_name}"
             programmes.append(
                 {
                     "start_dt": pre_start,
                     "stop_dt": ev.start_utc,
-                    "title": f"Upcoming: {ev.name}",
-                    "subtitle": f"{ev.league_name} • Starts {dt_str}",
+                    "title": f"Upcoming: {title_label}",
+                    "subtitle": pre_sub,
                     "description": f"Scheduled {ev.league_name} coverage on {mc.matched_broadcast or 'IPTV'}. "
-                    + _build_event_description(mc),
+                    + _build_event_description(mc, tz_name=tz_name),
                     "genre": genres,
                     "image": logo,
                 }
@@ -120,9 +149,9 @@ def _build_programmes_for_channel(
         {
             "start_dt": ev.start_utc,
             "stop_dt": ev.end_utc,
-            "title": ev.name,
-            "subtitle": _build_event_subtitle(mc),
-            "description": _build_event_description(mc),
+            "title": title_label,
+            "subtitle": _build_event_subtitle(mc, tz_name=tz_name),
+            "description": _build_event_description(mc, tz_name=tz_name),
             "genre": genres,
             "image": logo,
         }
@@ -133,10 +162,10 @@ def _build_programmes_for_channel(
         {
             "start_dt": ev.end_utc,
             "stop_dt": ev.end_utc + timedelta(hours=2),
-            "title": f"Post-Game / Extra Time: {ev.name}",
-            "subtitle": _build_event_subtitle(mc),
-            "description": f"Post-game coverage and overtime window for {ev.name}. "
-            + _build_event_description(mc),
+            "title": f"Post-Game / Extra Time: {title_label}",
+            "subtitle": _build_event_subtitle(mc, tz_name=tz_name),
+            "description": f"Post-game coverage and overtime window for {title_label}. "
+            + _build_event_description(mc, tz_name=tz_name),
             "genre": genres,
             "image": logo,
         }
@@ -185,6 +214,7 @@ def build_m3u8(
 def build_xmltv(
     matched_channels: List[MatchedEventChannel],
     now_utc: Optional[datetime] = None,
+    tz_name: str = "",
 ) -> str:
     """Generate a standards-compliant XMLTV EPG document."""
     now = now_utc or datetime.now(timezone.utc)
@@ -206,7 +236,7 @@ def build_xmltv(
 
     for mc in matched_channels:
         cid = xml_escape(mc.channel_id, {'"': "&quot;"})
-        for prog in _build_programmes_for_channel(mc, now):
+        for prog in _build_programmes_for_channel(mc, now, tz_name=tz_name):
             start_s = _xmltv_time(prog["start_dt"])
             stop_s = _xmltv_time(prog["stop_dt"])
             lines.append(f'  <programme start="{start_s}" stop="{stop_s}" channel="{cid}">')
@@ -264,6 +294,7 @@ def build_iptv_manager_channels(
 def build_iptv_manager_epg(
     matched_channels: List[MatchedEventChannel],
     now_utc: Optional[datetime] = None,
+    tz_name: str = "",
 ) -> Dict[str, Any]:
     """Build JSON payload for service.iptv.manager EPG socket protocol (v1)."""
     now = now_utc or datetime.now(timezone.utc)
@@ -271,7 +302,7 @@ def build_iptv_manager_epg(
 
     for mc in matched_channels:
         progs: List[Dict[str, Any]] = []
-        for prog in _build_programmes_for_channel(mc, now):
+        for prog in _build_programmes_for_channel(mc, now, tz_name=tz_name):
             item: Dict[str, Any] = {
                 "start": _iso_utc(prog["start_dt"]),
                 "stop": _iso_utc(prog["stop_dt"]),
@@ -288,20 +319,26 @@ def build_iptv_manager_epg(
     return {"version": 1, "epg": epg}
 
 
-def build_match_report(result: SyncResult) -> str:
-    """Create a diagnostic report showing matched channels, unmatched events, and API errors."""
+def build_match_report(result: SyncResult, tz_name: str = "") -> str:
+    """Create a diagnostic report showing matched channels, health checks, unmatched events, and errors."""
     lines: List[str] = [
         "=== SportsDB Live Sports PVR — Sync Report ===",
-        f"Synced (UTC):       {result.synced_at_utc.strftime('%Y-%m-%d %H:%M:%S UTC')}",
-        f"Source M3U Channels:{result.total_m3u_channels}",
-        f"Events Discovered:  {result.total_events}",
-        f"Matched Channels:   {len(result.matched_channels)}",
-        f"Unmatched Events:   {len(result.unmatched_events)}",
+        f"Synced (UTC):         {result.synced_at_utc.strftime('%Y-%m-%d %H:%M:%S UTC')}",
+        f"Source M3U Channels:  {result.total_m3u_channels}",
+        f"Events Discovered:    {result.total_events}",
+        f"Matched Channels:     {len(result.matched_channels)}",
+        f"Unmatched Events:     {len(result.unmatched_events)}",
+        f"Dual-Team Thumbnails: {result.thumbnails_generated_count}",
     ]
+    if result.health_checked_count > 0:
+        lines.append(
+            f"Health Checked:       {result.health_healthy_count}/{result.health_checked_count} "
+            f"unique streams healthy ({result.health_promoted_count} upgraded by health check)"
+        )
     if result.m3u_output_path:
-        lines.append(f"M3U8 Output:        {result.m3u_output_path}")
+        lines.append(f"M3U8 Output:          {result.m3u_output_path}")
     if result.epg_output_path:
-        lines.append(f"XMLTV EPG Output:   {result.epg_output_path}")
+        lines.append(f"XMLTV EPG Output:     {result.epg_output_path}")
 
     if result.league_errors:
         lines.append("")
@@ -314,21 +351,25 @@ def build_match_report(result: SyncResult) -> str:
     if not result.matched_channels:
         lines.append("  (none)")
     for mc in result.matched_channels:
-        start_s = mc.event.start_utc.strftime("%H:%M UTC")
+        dt_s = _format_event_datetime(mc.event.start_utc, tz_name=tz_name)
+        health_txt = f" | Health: {mc.health.summary()}" if mc.health is not None else ""
+        thumb_txt = " | Dual-Thumb" if mc.thumbnail_url else ""
         lines.append(
             f"  #{mc.channel_number:04d} | {mc.display_name} "
-            f"| {start_s} | Source: '{mc.iptv_channel.name}' "
-            f"({mc.match_reason}, score={mc.match_score})"
+            f"| {dt_s} | Source: '{mc.iptv_channel.name}' "
+            f"({mc.match_reason}, score={mc.match_score}){health_txt}{thumb_txt}"
         )
+        if mc.health_note:
+            lines.append(f"         -> {mc.health_note}")
 
     lines.append("")
     lines.append("--- Unmatched Events (add custom mappings in aliases.json if needed) ---")
     if not result.unmatched_events:
         lines.append("  (none)")
     for ev in result.unmatched_events:
-        start_s = ev.start_utc.strftime("%H:%M UTC")
+        dt_s = _format_event_datetime(ev.start_utc, tz_name=tz_name)
         bcasts = ", ".join(ev.broadcast_names) if ev.broadcast_names else "none listed"
-        lines.append(f"  [{ev.league_name}] {ev.name} ({start_s}) | Broadcasts: {bcasts}")
+        lines.append(f"  [{ev.league_name}] {ev.matchup_title} ({dt_s}) | Broadcasts: {bcasts}")
 
     return "\n".join(lines) + "\n"
 

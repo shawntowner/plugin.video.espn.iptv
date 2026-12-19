@@ -1,26 +1,34 @@
 """Comprehensive offline unit and integration tests for SportsDB Live Sports PVR."""
 
+import http.server
 import json
 import os
 import socket
+import struct
 import sys
 import tempfile
 import threading
+import time
 import types
 import unittest
+import urllib.request
 import xml.etree.ElementTree as ET
+import zlib
 from datetime import date, datetime, timezone
 
 ADDON_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ADDON_ROOT not in sys.path:
     sys.path.insert(0, ADDON_ROOT)
 
+from resources.lib.formatting import format_event_listing, format_event_time_and_date
 from resources.lib.generators import (
     build_iptv_manager_channels,
     build_iptv_manager_epg,
     build_m3u8,
+    build_match_report,
     build_xmltv,
 )
+from resources.lib.health_checker import ChannelHealthChecker
 from resources.lib.iptv_manager import IPTVManagerInterface
 from resources.lib.leagues import LEAGUES_BY_KEY
 from resources.lib.m3u_parser import (
@@ -30,7 +38,7 @@ from resources.lib.m3u_parser import (
     parse_m3u_content,
 )
 from resources.lib.matcher import EventMatcher
-from resources.lib.models import BroadcastInfo, SportEvent, SyncConfig
+from resources.lib.models import BroadcastInfo, IPTVChannel, SportEvent, SyncConfig
 from resources.lib.sportsdb_client import (
     ScheduleClient,
     parse_sportsdb_golf_events,
@@ -38,6 +46,14 @@ from resources.lib.sportsdb_client import (
     parse_sportsdb_team_events,
 )
 from resources.lib.sync import run_sync
+from resources.lib.thumbnails import (
+    CANVAS_HEIGHT,
+    CANVAS_WIDTH,
+    MatchupThumbnailGenerator,
+    _decode_png_rgba,
+    _encode_png_rgba,
+    compose_matchup_png,
+)
 
 SAMPLE_M3U = """#EXTM3U
 #EXTINF:-1 tvg-id="ESPN.us" tvg-name="US| ESPN FHD 60FPS" tvg-logo="https://img/espn.png" group-title="US | SPORTS",US| ESPN FHD 60FPS
@@ -564,6 +580,8 @@ class TestEndToEndSyncAndAddonRouter(unittest.TestCase):
                 output_dir=tmpdir,
                 addon_data_dir=tmpdir,
                 channel_start_number=900,
+                health_check_enabled=False,
+                generate_matchup_thumbnails=False,
             )
             client = ScheduleClient(
                 api_key="test-v2-secret",
@@ -610,6 +628,8 @@ class TestEndToEndSyncAndAddonRouter(unittest.TestCase):
                 preferred_regions=["UK", "US"],
                 output_dir=tmpdir,
                 addon_data_dir=tmpdir,
+                health_check_enabled=False,
+                generate_matchup_thumbnails=False,
             )
             client_uk = ScheduleClient(
                 api_key="test-v2-secret",
@@ -830,6 +850,655 @@ class TestIptvSimpleAutoConfig(unittest.TestCase):
                         sys.modules.pop(name, None)
                     else:
                         sys.modules[name] = prev
+
+
+def _make_solid_png(width: int, height: int, rgba_tuple: tuple) -> bytes:
+    r, g, b, a = rgba_tuple
+    buf = bytes([r, g, b, a]) * (width * height)
+    return _encode_png_rgba(buf, width, height)
+
+
+def _make_indexed_png(width: int, height: int, rgb_tuple: tuple) -> bytes:
+    """Create a color-type-3 (PLTE + tRNS) indexed PNG to test pure-Python palette decoding."""
+    def _chunk(ctype: bytes, data: bytes) -> bytes:
+        crc = zlib.crc32(ctype + data) & 0xFFFFFFFF
+        return struct.pack(">I", len(data)) + ctype + data + struct.pack(">I", crc)
+
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 3, 0, 0, 0)
+    plte = bytes([0, 0, 0, rgb_tuple[0], rgb_tuple[1], rgb_tuple[2]])
+    trns = bytes([0, 255])
+    # Border transparent (index 0), interior opaque (index 1)
+    rows = bytearray()
+    for y in range(height):
+        rows.append(0)
+        for x in range(width):
+            rows.append(1 if 2 <= x < width - 2 and 2 <= y < height - 2 else 0)
+    idat = zlib.compress(bytes(rows))
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + _chunk(b"IHDR", ihdr)
+        + _chunk(b"PLTE", plte)
+        + _chunk(b"tRNS", trns)
+        + _chunk(b"IDAT", idat)
+        + _chunk(b"IEND", b"")
+    )
+
+
+class TestChannelListingFormatting(unittest.TestCase):
+    def test_detailed_team_and_event_channel_listings(self) -> None:
+        channels = parse_m3u_content(SAMPLE_M3U, exclude_groups=["VOD"])
+        now = datetime(2026, 12, 13, 18, 0, tzinfo=timezone.utc)
+        cfg = SyncConfig(
+            channel_name_format=0,
+            display_timezone="UTC",
+            max_feeds_per_event=2,
+            health_check_enabled=False,
+        )
+        matcher = EventMatcher(channels, cfg)
+
+        nba_ev = SportEvent(
+            event_id="nba_1",
+            league_key="nba",
+            league_name="NBA",
+            sport="basketball",
+            name="Los Angeles Lakers at Boston Celtics",
+            short_name="Lakers @ Celtics",
+            start_utc=datetime(2026, 12, 13, 19, 30, tzinfo=timezone.utc),
+            end_utc=datetime(2026, 12, 13, 22, 15, tzinfo=timezone.utc),
+            venue="TD Garden (Boston, United States)",
+            home_team="Boston Celtics",
+            away_team="Los Angeles Lakers",
+            home_short="Celtics",
+            away_short="Lakers",
+            broadcasts=[BroadcastInfo("ESPN")],
+        )
+        epl_ev = SportEvent(
+            event_id="epl_1",
+            league_key="epl",
+            league_name="EPL",
+            sport="soccer",
+            name="Liverpool vs Arsenal",
+            short_name="Liverpool vs Arsenal",
+            start_utc=datetime(2026, 12, 13, 14, 0, tzinfo=timezone.utc),
+            end_utc=datetime(2026, 12, 13, 16, 10, tzinfo=timezone.utc),
+            venue="Anfield (Liverpool, England)",
+            home_team="Liverpool",
+            away_team="Arsenal",
+            broadcasts=[BroadcastInfo("USA Network")],
+        )
+        f1_ev = SportEvent(
+            event_id="f1_1",
+            league_key="f1",
+            league_name="F1",
+            sport="racing",
+            name="Abu Dhabi Grand Prix - Race",
+            short_name="Abu Dhabi GP (Race)",
+            start_utc=datetime(2026, 12, 13, 13, 0, tzinfo=timezone.utc),
+            end_utc=datetime(2026, 12, 13, 15, 0, tzinfo=timezone.utc),
+            venue="Yas Marina Circuit",
+            broadcasts=[BroadcastInfo("ESPN")],
+        )
+        no_venue_ev = SportEvent(
+            event_id="nhl_1",
+            league_key="nhl",
+            league_name="NHL",
+            sport="hockey",
+            name="New York Rangers at Toronto Maple Leafs",
+            short_name="Rangers @ Maple Leafs",
+            start_utc=datetime(2026, 12, 13, 23, 0, tzinfo=timezone.utc),
+            end_utc=datetime(2026, 12, 14, 1, 45, tzinfo=timezone.utc),
+            venue="",
+            home_team="Toronto Maple Leafs",
+            away_team="New York Rangers",
+            broadcasts=[BroadcastInfo("ESPN")],
+        )
+
+        matched, _ = matcher.match_all([nba_ev, epl_ev, f1_ev, no_venue_ev], now_utc=now)
+        by_id = {m.channel_id: m for m in matched}
+
+        # US team matchup: Away vs Home at Time on Date at Location
+        self.assertEqual(
+            by_id["sportsdb.iptv.nba_1"].display_name,
+            "Los Angeles Lakers vs Boston Celtics at 7:30 PM UTC on Dec 13, 2026 at TD Garden (Boston, United States)",
+        )
+        # Second feed appends [Feed 2]
+        self.assertTrue(by_id["sportsdb.iptv.nba_1_f2"].display_name.endswith(" [Feed 2]"))
+        # Soccer team matchup: Home vs Away at Time on Date at Location
+        self.assertEqual(
+            by_id["sportsdb.iptv.epl_1"].display_name,
+            "Liverpool vs Arsenal at 2:00 PM UTC on Dec 13, 2026 at Anfield (Liverpool, England)",
+        )
+        # Non-team event: Event Name at Time on Date at Location
+        self.assertEqual(
+            by_id["sportsdb.iptv.f1_1"].display_name,
+            "Abu Dhabi Grand Prix - Race at 1:00 PM UTC on Dec 13, 2026 at Yas Marina Circuit",
+        )
+        # No venue: omits trailing " at "
+        self.assertEqual(
+            by_id["sportsdb.iptv.nhl_1"].display_name,
+            "New York Rangers vs Toronto Maple Leafs at 11:00 PM UTC on Dec 13, 2026",
+        )
+
+        # Verify legacy compact formats (1, 2, 3) still work
+        for fmt_code, expected_substr in (
+            (1, "NBA: Lakers @ Celtics ("),
+            (2, "Lakers @ Celtics ("),
+            (3, "NBA: Lakers @ Celtics"),
+        ):
+            cfg_fmt = SyncConfig(channel_name_format=fmt_code, display_timezone="UTC")
+            m_fmt = EventMatcher(channels, cfg_fmt)
+            res_fmt, _ = m_fmt.match_all([nba_ev], now_utc=now)
+            self.assertIn(expected_substr, res_fmt[0].display_name)
+
+        # Verify XMLTV and M3U8 carry the revised listing and EPG details
+        m3u_text = build_m3u8([by_id["sportsdb.iptv.nba_1"]])
+        self.assertIn(
+            "Los Angeles Lakers vs Boston Celtics at 7:30 PM UTC on Dec 13, 2026 at TD Garden (Boston, United States)",
+            m3u_text,
+        )
+        xml_text = build_xmltv([by_id["sportsdb.iptv.nba_1"]], now_utc=now, tz_name="UTC")
+        self.assertIn("<title lang=\"en\">Los Angeles Lakers vs Boston Celtics</title>", xml_text)
+        self.assertIn("TD Garden (Boston, United States)", xml_text)
+
+    def test_timezone_conversion(self) -> None:
+        dt = datetime(2026, 12, 13, 23, 30, tzinfo=timezone.utc)
+        t_utc, d_utc = format_event_time_and_date(dt, tz_name="UTC")
+        self.assertEqual(t_utc, "11:30 PM UTC")
+        self.assertEqual(d_utc, "Dec 13, 2026")
+
+        listing = format_event_listing(
+            home_team="Boston Celtics",
+            away_team="Los Angeles Lakers",
+            league_key="nba",
+            event_name="Los Angeles Lakers at Boston Celtics",
+            start_utc=dt,
+            venue="TD Garden",
+            tz_name="America/New_York",
+        )
+        # 23:30 UTC in December is 6:30 PM EST in America/New_York
+        self.assertEqual(
+            listing,
+            "Los Angeles Lakers vs Boston Celtics at 6:30 PM EST on Dec 13, 2026 at TD Garden",
+        )
+
+
+class TestMatchupThumbnails(unittest.TestCase):
+    def test_pillow_and_pure_python_dual_team_composition(self) -> None:
+        red_badge = _make_solid_png(64, 64, (220, 25, 25, 255))
+        blue_badge = _make_indexed_png(64, 64, (25, 80, 230))
+
+        for prefer_pil in (True, False):
+            png = compose_matchup_png(red_badge, blue_badge, prefer_pillow=prefer_pil)
+            self.assertIsNotNone(png)
+            self.assertTrue(png.startswith(b"\x89PNG\r\n\x1a\n"))
+
+            decoded = _decode_png_rgba(png)
+            self.assertIsNotNone(decoded)
+            w, h, rgba = decoded
+            self.assertEqual((w, h), (CANVAS_WIDTH, CANVAS_HEIGHT))
+
+            # Sample center of left badge (132, 144) -> predominantly red
+            li = (144 * w + 132) * 4
+            self.assertGreater(rgba[li], 170)
+            self.assertLess(rgba[li + 2], 80)
+
+            # Sample center of right badge (380, 144) -> predominantly blue
+            ri = (144 * w + 380) * 4
+            self.assertGreater(rgba[ri + 2], 170)
+            self.assertLess(rgba[ri], 80)
+
+    def test_thumbnail_generator_caching_and_kodi_special_uri(self) -> None:
+        red_badge = _make_solid_png(48, 48, (220, 30, 30, 255))
+        green_badge = _make_solid_png(48, 48, (20, 180, 60, 255))
+        downloads = []
+
+        def fake_dl(url: str) -> bytes:
+            downloads.append(url)
+            if "away" in url:
+                return red_badge
+            if "home" in url:
+                return green_badge
+            raise OSError("404")
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            gen = MatchupThumbnailGenerator(
+                addon_data_dir=tmpdir,
+                addon_profile_uri="special://profile/addon_data/plugin.video.espn.iptv/",
+                download_fn=fake_dl,
+            )
+            ev = SportEvent(
+                event_id="nba_lal_bos",
+                league_key="nba",
+                league_name="NBA",
+                sport="basketball",
+                name="Los Angeles Lakers at Boston Celtics",
+                short_name="Lakers @ Celtics",
+                start_utc=datetime(2026, 12, 13, 20, 0, tzinfo=timezone.utc),
+                end_utc=datetime(2026, 12, 13, 22, 30, tzinfo=timezone.utc),
+                home_team="Boston Celtics",
+                away_team="Los Angeles Lakers",
+                home_logo_url="https://img.example/home.png",
+                away_logo_url="https://img.example/away.png",
+                broadcasts=[BroadcastInfo("ESPN")],
+            )
+            channels = parse_m3u_content(SAMPLE_M3U, exclude_groups=["VOD"])
+            matcher = EventMatcher(channels, SyncConfig(max_feeds_per_event=2))
+            matched, _ = matcher.match_all([ev], now_utc=datetime(2026, 12, 13, 18, 0, tzinfo=timezone.utc))
+
+            count = gen.populate_thumbnails(matched)
+            self.assertEqual(count, 2)
+            # Both feeds share the same matchup graphic and use Kodi special:// URI
+            self.assertTrue(
+                matched[0].thumbnail_url.startswith(
+                    "special://profile/addon_data/plugin.video.espn.iptv/thumbs/matchups/matchup_"
+                )
+            )
+            self.assertEqual(matched[0].thumbnail_url, matched[1].thumbnail_url)
+            self.assertEqual(len(downloads), 2)
+
+            # Second call hits disk cache with zero new downloads
+            downloads.clear()
+            count2 = gen.populate_thumbnails(matched)
+            self.assertEqual(count2, 2)
+            self.assertEqual(len(downloads), 0)
+
+            # Verify M3U8 and XMLTV embed the dual-team thumbnail URI
+            m3u_text = build_m3u8([matched[0]])
+            self.assertIn(matched[0].thumbnail_url, m3u_text)
+            xml_text = build_xmltv([matched[0]], tz_name="UTC")
+            self.assertIn(matched[0].thumbnail_url, xml_text)
+
+    def test_schedule_client_backfills_missing_team_badges(self) -> None:
+        def fake_http(url: str, _headers: dict):
+            if "/schedule/next/league/4387" in url:
+                return {
+                    "schedule": [
+                        {
+                            "idEvent": "555",
+                            "strEvent": "Boston Celtics vs Los Angeles Lakers",
+                            "idHomeTeam": "134860",
+                            "idAwayTeam": "134867",
+                            "strHomeTeam": "Boston Celtics",
+                            "strAwayTeam": "Los Angeles Lakers",
+                            "dateEvent": "2026-12-13",
+                            "strTime": "20:00:00",
+                            "strStatus": "NS",
+                        }
+                    ]
+                }
+            if "/list/teams/4387" in url:
+                return {
+                    "list": [
+                        {"idTeam": "134860", "strTeam": "Boston Celtics", "strBadge": "https://img/bos.png"},
+                        {"idTeam": "134867", "strTeam": "Los Angeles Lakers", "strBadge": "https://img/lal.png"},
+                    ]
+                }
+            return {"schedule": []}
+
+        client = ScheduleClient(api_key="k", http_get_json=fake_http)
+        events = client.fetch_league_events(LEAGUES_BY_KEY["nba"], [date(2026, 12, 13)])
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0].home_logo_url, "https://img/bos.png")
+        self.assertEqual(events[0].away_logo_url, "https://img/lal.png")
+
+
+class _MockIPTVHandler(http.server.BaseHTTPRequestHandler):
+    hit_counts: dict = {}
+
+    def log_message(self, format, *args):
+        return
+
+    def do_GET(self):
+        cls = self.__class__
+        cls.hit_counts[self.path] = cls.hit_counts.get(self.path, 0) + 1
+
+        if self.path == "/dead.m3u8":
+            self.send_response(404)
+            self.end_headers()
+            return
+
+        if self.path == "/html_error.m3u8":
+            body = b"<!DOCTYPE html><html><body>Stream Offline</body></html>"
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+
+        if self.path == "/broken_seg_hls.m3u8":
+            body = b"#EXTM3U\n#EXT-X-VERSION:3\n#EXTINF:4.0,\n/seg_503.ts\n"
+            self.send_response(200)
+            self.send_header("Content-Type", "application/vnd.apple.mpegurl")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+
+        if self.path == "/seg_503.ts":
+            self.send_response(503)
+            self.end_headers()
+            return
+
+        if self.path == "/slow_sd.m3u8":
+            time.sleep(0.32)
+            body = (
+                b"#EXTM3U\n"
+                b"#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=854x480,FRAME-RATE=30.0\n"
+                b"/media_ok.m3u8\n"
+            )
+            self.send_response(200)
+            self.send_header("Content-Type", "application/vnd.apple.mpegurl")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+
+        if self.path == "/fast_fhd.m3u8":
+            body = (
+                b"#EXTM3U\n"
+                b"#EXT-X-STREAM-INF:BANDWIDTH=8000000,RESOLUTION=1920x1080,FRAME-RATE=60.0\n"
+                b"/media_ok.m3u8\n"
+            )
+            self.send_response(200)
+            self.send_header("Content-Type", "application/vnd.apple.mpegurl")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+
+        if self.path == "/media_ok.m3u8":
+            body = b"#EXTM3U\n#EXT-X-VERSION:3\n#EXTINF:4.0,\n/seg_ok.ts\n"
+            self.send_response(200)
+            self.send_header("Content-Type", "application/vnd.apple.mpegurl")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+
+        if self.path in ("/seg_ok.ts", "/direct_ts.ts"):
+            # Valid MPEG-TS packets: 0x47 sync byte every 188 bytes
+            packet = b"\x47" + (b"\x1f\xff\x10" + b"\x00" * 184)
+            body = packet * 16
+            self.send_response(200)
+            self.send_header("Content-Type", "video/mp2t")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+
+        self.send_response(404)
+        self.end_headers()
+
+
+class TestChannelHealthChecker(unittest.TestCase):
+    @staticmethod
+    def _direct_fetch_prefix(url: str, headers: dict, timeout: float, max_bytes: int):
+        """Fetch directly from loopback test server without routing through env HTTP_PROXY."""
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        req = urllib.request.Request(url, headers=headers, method="GET")
+        t0 = time.monotonic()
+        with opener.open(req, timeout=timeout) as resp:
+            status = int(getattr(resp, "status", 200) or 200)
+            final_url = resp.geturl() or url
+            content_type = resp.headers.get("Content-Type") or ""
+            data = resp.read(max_bytes)
+            latency_ms = (time.monotonic() - t0) * 1000.0
+        return status, final_url, content_type, data, latency_ms
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        _MockIPTVHandler.hit_counts = {}
+        cls.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _MockIPTVHandler)
+        cls.port = cls.server.server_address[1]
+        cls.base = f"http://127.0.0.1:{cls.port}"
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread.start()
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.server.shutdown()
+        cls.server.server_close()
+
+    def setUp(self) -> None:
+        _MockIPTVHandler.hit_counts.clear()
+
+    def test_probes_detect_dead_html_broken_segment_hls_and_mpegts(self) -> None:
+        checker = ChannelHealthChecker(timeout=3.0, fetch_prefix_fn=self._direct_fetch_prefix)
+
+        dead = checker.probe_channel(IPTVChannel(name="Dead", url=f"{self.base}/dead.m3u8"))
+        self.assertFalse(dead.alive)
+        self.assertEqual(dead.status_code, 404)
+
+        html_err = checker.probe_channel(IPTVChannel(name="HTML", url=f"{self.base}/html_error.m3u8"))
+        self.assertFalse(html_err.alive)
+        self.assertIn("HTML", html_err.error)
+
+        broken_seg = checker.probe_channel(
+            IPTVChannel(name="BrokenSeg", url=f"{self.base}/broken_seg_hls.m3u8")
+        )
+        self.assertFalse(broken_seg.alive)
+        self.assertIn("503", broken_seg.error)
+
+        fast_fhd = checker.probe_channel(IPTVChannel(name="FHD", url=f"{self.base}/fast_fhd.m3u8"))
+        self.assertTrue(fast_fhd.alive)
+        self.assertEqual(fast_fhd.stream_type, "hls")
+        self.assertEqual(fast_fhd.resolution_height, 1080)
+        self.assertEqual(fast_fhd.fps, 60.0)
+        self.assertEqual(fast_fhd.bandwidth_kbps, 8000)
+
+        slow_sd = checker.probe_channel(IPTVChannel(name="SlowSD", url=f"{self.base}/slow_sd.m3u8"))
+        self.assertTrue(slow_sd.alive)
+        self.assertEqual(slow_sd.resolution_height, 480)
+        self.assertGreater(fast_fhd.health_score, slow_sd.health_score)
+
+        mpegts = checker.probe_channel(IPTVChannel(name="TS", url=f"{self.base}/direct_ts.ts"))
+        self.assertTrue(mpegts.alive)
+        self.assertEqual(mpegts.stream_type, "mpegts")
+
+    def test_matcher_promotes_healthy_and_better_quality_channel(self) -> None:
+        now = datetime(2026, 12, 13, 18, 0, tzinfo=timezone.utc)
+        m3u = f"""#EXTM3U
+#EXTINF:-1 group-title="US | SPORTS",US| ESPN 4K UHD 60FPS
+{self.base}/dead.m3u8
+#EXTINF:-1 group-title="US | SPORTS",US| ESPN 4K RAW
+{self.base}/html_error.m3u8
+#EXTINF:-1 group-title="US | SPORTS",US| ESPN FHD 60FPS
+{self.base}/slow_sd.m3u8
+#EXTINF:-1 group-title="US | SPORTS",US| ESPN HD
+{self.base}/fast_fhd.m3u8
+#EXTINF:-1 group-title="US | SPORTS",US| TNT HD
+{self.base}/broken_seg_hls.m3u8
+#EXTINF:-1 group-title="US | SPORTS",US| TNT SD
+{self.base}/direct_ts.ts
+"""
+        channels = parse_m3u_content(m3u)
+        ev_espn = SportEvent(
+            event_id="nba_espn",
+            league_key="nba",
+            league_name="NBA",
+            sport="basketball",
+            name="Los Angeles Lakers at Boston Celtics",
+            short_name="Lakers @ Celtics",
+            start_utc=now,
+            end_utc=now.replace(hour=21),
+            venue="TD Garden",
+            home_team="Boston Celtics",
+            away_team="Los Angeles Lakers",
+            broadcasts=[BroadcastInfo("ESPN")],
+        )
+        ev_tnt = SportEvent(
+            event_id="nba_tnt",
+            league_key="nba",
+            league_name="NBA",
+            sport="basketball",
+            name="Miami Heat at Denver Nuggets",
+            short_name="Heat @ Nuggets",
+            start_utc=now,
+            end_utc=now.replace(hour=21),
+            venue="Ball Arena",
+            home_team="Denver Nuggets",
+            away_team="Miami Heat",
+            broadcasts=[BroadcastInfo("TNT")],
+        )
+
+        cfg = SyncConfig(health_check_enabled=True, health_check_max_candidates=5, display_timezone="UTC")
+        matcher = EventMatcher(channels, cfg)
+        checker = ChannelHealthChecker(timeout=3.0, fetch_prefix_fn=self._direct_fetch_prefix)
+
+        matched, unmatched = matcher.match_all([ev_espn, ev_tnt], now_utc=now, health_checker=checker)
+        self.assertEqual(len(unmatched), 0)
+        by_id = {m.channel_id: m for m in matched}
+
+        # For ESPN: dead 4K & HTML 4K rejected, and genuine 1080p60 fast_fhd beats mislabeled slow 480p FHD!
+        espn_sel = by_id["sportsdb.iptv.nba_espn"]
+        self.assertEqual(espn_sel.iptv_channel.url, f"{self.base}/fast_fhd.m3u8")
+        self.assertTrue(espn_sel.health.alive)
+        self.assertIn("Promoted over unhealthy", espn_sel.health_note)
+
+        # For TNT: broken-segment HD rejected in favor of live MPEG-TS stream!
+        tnt_sel = by_id["sportsdb.iptv.nba_tnt"]
+        self.assertEqual(tnt_sel.iptv_channel.url, f"{self.base}/direct_ts.ts")
+        self.assertTrue(tnt_sel.health.alive)
+        self.assertEqual(tnt_sel.health.stream_type, "mpegts")
+
+    def test_all_unhealthy_fallback_vs_skip_unhealthy_and_disk_cache(self) -> None:
+        now = datetime(2026, 12, 13, 18, 0, tzinfo=timezone.utc)
+        m3u = f"""#EXTM3U
+#EXTINF:-1 group-title="US | SPORTS",US| ESPN FHD
+{self.base}/dead.m3u8
+"""
+        channels = parse_m3u_content(m3u)
+        ev = SportEvent(
+            event_id="nba_dead",
+            league_key="nba",
+            league_name="NBA",
+            sport="basketball",
+            name="Team A at Team B",
+            short_name="A @ B",
+            start_utc=now,
+            end_utc=now.replace(hour=21),
+            broadcasts=[BroadcastInfo("ESPN")],
+        )
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cache_file = os.path.join(tmpdir, "health_cache.json")
+
+            # Default skip_unhealthy=False falls back to top candidate with warning note
+            cfg_fb = SyncConfig(health_check_enabled=True, health_check_skip_unhealthy=False)
+            checker1 = ChannelHealthChecker(
+                timeout=3.0,
+                cache_path=cache_file,
+                cache_minutes=10,
+                fetch_prefix_fn=self._direct_fetch_prefix,
+            )
+            matched_fb, unmatched_fb = EventMatcher(channels, cfg_fb).match_all(
+                [ev], now_utc=now, health_checker=checker1
+            )
+            checker1.save_disk_cache()
+            self.assertEqual(len(matched_fb), 1)
+            self.assertEqual(len(unmatched_fb), 0)
+            self.assertFalse(matched_fb[0].health.alive)
+            self.assertIn("Fallback", matched_fb[0].health_note)
+            self.assertEqual(_MockIPTVHandler.hit_counts.get("/dead.m3u8"), 1)
+
+            # Second checker reuses disk cache (0 additional HTTP hits) and skip_unhealthy=True excludes event
+            cfg_skip = SyncConfig(health_check_enabled=True, health_check_skip_unhealthy=True)
+            checker2 = ChannelHealthChecker(
+                timeout=3.0,
+                cache_path=cache_file,
+                cache_minutes=10,
+                fetch_prefix_fn=self._direct_fetch_prefix,
+            )
+            matched_sk, unmatched_sk = EventMatcher(channels, cfg_skip).match_all(
+                [ev], now_utc=now, health_checker=checker2
+            )
+            self.assertEqual(len(matched_sk), 0)
+            self.assertEqual(len(unmatched_sk), 1)
+            self.assertEqual(_MockIPTVHandler.hit_counts.get("/dead.m3u8"), 1)
+
+    def test_end_to_end_sync_with_health_check_and_dual_thumbnails(self) -> None:
+        now = datetime(2026, 12, 13, 18, 0, tzinfo=timezone.utc)
+        m3u = f"""#EXTM3U
+#EXTINF:-1 group-title="US | SPORTS",US| ESPN 4K UHD 60FPS
+{self.base}/dead.m3u8
+#EXTINF:-1 group-title="US | SPORTS",US| ESPN FHD
+{self.base}/fast_fhd.m3u8
+"""
+        badge_a = _make_solid_png(40, 40, (200, 40, 40, 255))
+        badge_b = _make_solid_png(40, 40, (40, 90, 220, 255))
+
+        def fake_json(url: str, _headers: dict):
+            if "/filter/tv/day/2026-12-13" in url:
+                return {"filter": [{"idEvent": "101", "strChannel": "ESPN", "strCountry": "United States"}]}
+            if "/schedule/next/league/4387" in url:
+                return {
+                    "schedule": [
+                        {
+                            "idEvent": "101",
+                            "strEvent": "Boston Celtics vs Los Angeles Lakers",
+                            "strHomeTeam": "Boston Celtics",
+                            "strAwayTeam": "Los Angeles Lakers",
+                            "strHomeTeamBadge": "https://badges.local/bos.png",
+                            "strAwayTeamBadge": "https://badges.local/lal.png",
+                            "dateEvent": "2026-12-13",
+                            "strTime": "20:00:00",
+                            "strVenue": "TD Garden",
+                            "strCity": "Boston",
+                            "strCountry": "United States",
+                            "strStatus": "Not Started",
+                        }
+                    ]
+                }
+            return {"schedule": []}
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cfg = SyncConfig(
+                sportsdb_api_key="k",
+                enabled_leagues=["nba"],
+                output_dir=tmpdir,
+                addon_data_dir=tmpdir,
+                display_timezone="UTC",
+                health_check_enabled=True,
+                generate_matchup_thumbnails=True,
+            )
+            client = ScheduleClient(api_key="k", http_get_json=fake_json)
+            thumb_gen = MatchupThumbnailGenerator(
+                addon_data_dir=tmpdir,
+                download_fn=lambda u: badge_a if "lal" in u else badge_b,
+            )
+            checker = ChannelHealthChecker(
+                timeout=3.0,
+                fetch_prefix_fn=self._direct_fetch_prefix,
+            )
+            result = run_sync(
+                cfg,
+                schedule_client=client,
+                m3u_text_override=m3u,
+                now_utc=now,
+                health_checker=checker,
+                thumbnail_generator=thumb_gen,
+            )
+
+            self.assertEqual(len(result.matched_channels), 1)
+            self.assertEqual(result.health_checked_count, 2)
+            self.assertEqual(result.health_healthy_count, 1)
+            self.assertEqual(result.health_promoted_count, 1)
+            self.assertEqual(result.thumbnails_generated_count, 1)
+
+            mc = result.matched_channels[0]
+            self.assertEqual(mc.iptv_channel.url, f"{self.base}/fast_fhd.m3u8")
+            self.assertEqual(
+                mc.display_name,
+                "Los Angeles Lakers vs Boston Celtics at 8:00 PM UTC on Dec 13, 2026 at TD Garden (Boston, United States)",
+            )
+            self.assertTrue(mc.thumbnail_url.startswith("file://"))
+
+            report = build_match_report(result, tz_name="UTC")
+            self.assertIn("Health Checked:", report)
+            self.assertIn("1080p", report)
+            self.assertIn("Promoted over unhealthy", report)
+            self.assertIn("Dual-Thumb", report)
 
 
 if __name__ == "__main__":

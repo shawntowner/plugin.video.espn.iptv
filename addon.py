@@ -90,12 +90,17 @@ def _handle_refresh() -> None:
         get_addon().openSettings()
         return
 
-    notify("Syncing today's sports schedules and matching IPTV channels...")
+    notify("Syncing today's sports schedules and checking IPTV channel health...")
     try:
-        result = run_sync(config)
+        result = run_sync(config, bypass_health_cache=True)
+        extra = ""
+        if result.health_checked_count > 0:
+            extra = f" • {result.health_healthy_count}/{result.health_checked_count} healthy"
+            if result.health_promoted_count > 0:
+                extra += f" ({result.health_promoted_count} upgraded)"
         msg = (
             f"Generated {len(result.matched_channels)} live channels "
-            f"({result.total_events} events scanned)"
+            f"({result.total_events} events scanned){extra}"
         )
         log(msg)
         notify(msg)

@@ -4,6 +4,7 @@ import concurrent.futures
 import gzip
 import json
 import re
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -298,6 +299,7 @@ def _extract_venue(event_obj: Dict[str, Any]) -> str:
 def _extract_logo(event_obj: Dict[str, Any], league: LeagueConfig) -> str:
     for key in (
         "strHomeTeamBadge",
+        "strAwayTeamBadge",
         "strLeagueBadge",
         "strSquare",
         "strThumb",
@@ -307,6 +309,14 @@ def _extract_logo(event_obj: Dict[str, Any], league: LeagueConfig) -> str:
         if val:
             return val
     return league.logo_url
+
+
+def _extract_thumb(event_obj: Dict[str, Any]) -> str:
+    for key in ("strThumb", "strSquare", "strPoster"):
+        val = (event_obj.get(key) or "").strip()
+        if val:
+            return val
+    return ""
 
 
 def _derive_short_team_name(team_name: str, sport: str) -> str:
@@ -453,6 +463,11 @@ def parse_sportsdb_team_events(
         )
         venue = _extract_venue(ev)
         logo_url = _extract_logo(ev, league)
+        home_logo_url = (ev.get("strHomeTeamBadge") or "").strip()
+        away_logo_url = (ev.get("strAwayTeamBadge") or "").strip()
+        thumb_url = _extract_thumb(ev)
+        home_team_id = str(ev.get("idHomeTeam") or "").strip()
+        away_team_id = str(ev.get("idAwayTeam") or "").strip()
 
         desc_en = (ev.get("strDescriptionEN") or "").strip()
         round_num = _score_str(ev.get("intRound"))
@@ -489,6 +504,11 @@ def parse_sportsdb_team_events(
                 away_score=away_score,
                 broadcasts=broadcasts,
                 logo_url=logo_url,
+                home_logo_url=home_logo_url,
+                away_logo_url=away_logo_url,
+                thumb_url=thumb_url,
+                home_team_id=home_team_id,
+                away_team_id=away_team_id,
                 description=" | ".join(desc_parts),
             )
         )
@@ -546,6 +566,7 @@ def parse_sportsdb_golf_events(
         )
         venue = _extract_venue(ev)
         logo_url = _extract_logo(ev, league)
+        thumb_url = _extract_thumb(ev)
 
         for day in matching_dates:
             round_num = (day - start_d).days + 1
@@ -570,6 +591,7 @@ def parse_sportsdb_golf_events(
                     venue=venue,
                     broadcasts=broadcasts,
                     logo_url=logo_url,
+                    thumb_url=thumb_url,
                     session_name=session_label,
                     description=f"{league.name}: {t_name} ({session_label})"
                     + (f" at {venue}" if venue else ""),
@@ -627,6 +649,7 @@ def parse_sportsdb_motorsport_events(
         )
         venue = _extract_venue(ev)
         logo_url = _extract_logo(ev, league)
+        thumb_url = _extract_thumb(ev)
 
         events.append(
             SportEvent(
@@ -643,6 +666,7 @@ def parse_sportsdb_motorsport_events(
                 venue=venue,
                 broadcasts=broadcasts,
                 logo_url=logo_url,
+                thumb_url=thumb_url,
                 session_name=session_label,
                 description=f"{league.name}: {display_name}"
                 + (f" at {venue}" if venue else ""),
@@ -706,6 +730,8 @@ class ScheduleClient:
         self._preferred_regions = list(preferred_regions or ("US", "CA", "UK"))
         self._resolved_league_ids: Dict[str, str] = {}
         self._all_leagues_cache: Optional[List[Dict[str, Any]]] = None
+        self._team_badge_lock = threading.Lock()
+        self._league_team_badges: Dict[str, Tuple[Dict[str, str], Dict[str, str]]] = {}
 
     def _auth_headers(self) -> Dict[str, str]:
         if not self._api_key:
@@ -787,6 +813,79 @@ class ScheduleClient:
             if item.get("idEvent")
         }
 
+    def _fetch_league_team_badges(
+        self, league_id: str
+    ) -> Tuple[Dict[str, str], Dict[str, str]]:
+        """Lazily fetch team badge URLs for a league via /list/teams/{idLeague}.
+
+        Returns (badges_by_team_id, badges_by_lowercase_team_name).
+        """
+        with self._team_badge_lock:
+            cached = self._league_team_badges.get(league_id)
+            if cached is not None:
+                return cached
+
+        by_id: Dict[str, str] = {}
+        by_name: Dict[str, str] = {}
+        try:
+            payload = self._get_v2(f"list/teams/{urllib.parse.quote(league_id)}")
+            entries = _extract_v2_list(payload, ("list", "teams"))
+            for team in entries:
+                badge = (
+                    team.get("strBadge")
+                    or team.get("strTeamBadge")
+                    or team.get("strLogo")
+                    or ""
+                ).strip()
+                if not badge:
+                    continue
+                tid = str(team.get("idTeam") or "").strip()
+                if tid:
+                    by_id[tid] = badge
+                for name_key in ("strTeam", "strTeamShort", "strTeamAlternate", "strAlternate"):
+                    raw_n = (team.get(name_key) or "").strip()
+                    if not raw_n:
+                        continue
+                    for part in re.split(r"[,;/]+", raw_n):
+                        cleaned = part.strip().lower()
+                        if cleaned and cleaned not in by_name:
+                            by_name[cleaned] = badge
+        except (urllib.error.URLError, TimeoutError, ValueError, KeyError, OSError):
+            pass
+
+        result = (by_id, by_name)
+        with self._team_badge_lock:
+            self._league_team_badges[league_id] = result
+        return result
+
+    def _backfill_missing_team_badges(
+        self, league_id: str, events: List[SportEvent]
+    ) -> None:
+        """Populate missing home/away badge URLs from /list/teams/{idLeague} when needed."""
+        needs_badges = [
+            ev
+            for ev in events
+            if (ev.home_team and not ev.home_logo_url) or (ev.away_team and not ev.away_logo_url)
+        ]
+        if not needs_badges:
+            return
+        by_id, by_name = self._fetch_league_team_badges(league_id)
+        if not by_id and not by_name:
+            return
+        for ev in needs_badges:
+            if not ev.home_logo_url:
+                ev.home_logo_url = (
+                    by_id.get(ev.home_team_id, "")
+                    or by_name.get(ev.home_team.lower(), "")
+                )
+            if not ev.away_logo_url:
+                ev.away_logo_url = (
+                    by_id.get(ev.away_team_id, "")
+                    or by_name.get(ev.away_team.lower(), "")
+                )
+            if not ev.logo_url:
+                ev.logo_url = ev.home_logo_url or ev.away_logo_url
+
     def fetch_league_events(
         self,
         league: LeagueConfig,
@@ -836,13 +935,15 @@ class ScheduleClient:
                 tv_by_event_id=tv_by_event_id,
                 preferred_regions=self._preferred_regions,
             )
-        return parse_sportsdb_team_events(
+        parsed = parse_sportsdb_team_events(
             merged,
             league,
             target_dates,
             tv_by_event_id=tv_by_event_id,
             preferred_regions=self._preferred_regions,
         )
+        self._backfill_missing_team_badges(league_id, parsed)
+        return parsed
 
     def fetch_all(
         self,

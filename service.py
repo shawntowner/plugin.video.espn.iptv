@@ -36,9 +36,15 @@ def _run_background_sync(notify_user: bool = True) -> None:
         return
     try:
         result = run_sync(config)
+        extra = ""
+        if result.health_checked_count > 0:
+            extra = f" ({result.health_healthy_count}/{result.health_checked_count} healthy"
+            if result.health_promoted_count > 0:
+                extra += f", {result.health_promoted_count} upgraded"
+            extra += ")"
         msg = (
             f"Synced {len(result.matched_channels)} live sports channels "
-            f"from {result.total_events} events."
+            f"from {result.total_events} events{extra}."
         )
         log(msg)
         if notify_user and config.notify_on_refresh:
