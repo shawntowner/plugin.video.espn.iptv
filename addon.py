@@ -21,6 +21,7 @@ from resources.lib.kodi_bridge import (
 )
 from resources.lib.sync import (
     REPORT_FILENAME,
+    is_api_key_configured,
     is_source_configured,
     load_iptv_cache,
     run_sync,
@@ -79,6 +80,10 @@ def _handle_play(handle: int, channel_id: str) -> None:
 
 def _handle_refresh() -> None:
     config = load_config_from_kodi()
+    if not is_api_key_configured(config):
+        notify("Please enter your TheSportsDB v2 API key in settings first.", error=True)
+        get_addon().openSettings()
+        return
     if not is_source_configured(config):
         notify("Please configure your M3U playlist URL or file in settings first.", error=True)
         get_addon().openSettings()
@@ -110,18 +115,18 @@ def _handle_view_report() -> None:
     report_path = os.path.join(config.addon_data_dir, REPORT_FILENAME)
     if not os.path.isfile(report_path):
         xbmcgui.Dialog().ok(
-            "ESPN Live Sports PVR",
+            "SportsDB Live Sports PVR",
             "No sync report found yet. Run 'Refresh Channels & EPG Now' first.",
         )
         return
     with open(report_path, "r", encoding="utf-8", errors="replace") as f:
         content = f.read()
-    xbmcgui.Dialog().textviewer("ESPN Live Sports PVR — Last Sync Report", content)
+    xbmcgui.Dialog().textviewer("SportsDB Live Sports PVR — Last Sync Report", content)
 
 
 def _show_utility_menu(handle: int) -> None:
     """Minimal PVR utility menu when the user opens the add-on directly."""
-    xbmcplugin.setPluginCategory(handle, "ESPN Live Sports PVR")
+    xbmcplugin.setPluginCategory(handle, "SportsDB Live Sports PVR")
     items = [
         ("Refresh Channels & EPG Now", f"plugin://{ADDON_ID}/?action=refresh"),
         ("View Last Sync & Match Report", f"plugin://{ADDON_ID}/?action=view_report"),

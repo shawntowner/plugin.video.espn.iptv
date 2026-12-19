@@ -1,4 +1,4 @@
-"""Supported sports and leagues registry for ESPN and MotoGP schedule APIs."""
+"""Supported sports and leagues registry for TheSportsDB v2 API."""
 
 from dataclasses import dataclass, field
 from typing import Dict, List
@@ -6,14 +6,15 @@ from typing import Dict, List
 
 @dataclass(frozen=True)
 class LeagueConfig:
-    """Metadata and API details for a single league."""
+    """Metadata and TheSportsDB v2 identifiers for a single league."""
 
     key: str
     name: str
     short_name: str
     sport: str
-    espn_slug: str = ""
-    source: str = "espn"  # "espn" or "motogp_pulselive"
+    sportsdb_league_id: str = ""
+    sportsdb_league_name: str = ""
+    sportsdb_sport: str = ""
     kind: str = "team"  # "team", "golf", "motorsport"
     default_duration_minutes: int = 180
     fallback_broadcasts: List[str] = field(default_factory=list)
@@ -28,100 +29,109 @@ LEAGUES: List[LeagueConfig] = [
         name="NFL",
         short_name="NFL",
         sport="football",
-        espn_slug="football/nfl",
+        sportsdb_league_id="4391",
+        sportsdb_league_name="NFL",
+        sportsdb_sport="American Football",
         kind="team",
         default_duration_minutes=210,
         league_keywords=["nfl", "nfl sunday ticket", "sunday ticket"],
-        logo_url="https://a.espncdn.com/i/teamlogos/leagues/500/nfl.png",
     ),
     LeagueConfig(
         key="nba",
         name="NBA",
         short_name="NBA",
         sport="basketball",
-        espn_slug="basketball/nba",
+        sportsdb_league_id="4387",
+        sportsdb_league_name="NBA",
+        sportsdb_sport="Basketball",
         kind="team",
         default_duration_minutes=165,
         league_keywords=["nba", "nba league pass", "league pass"],
-        logo_url="https://a.espncdn.com/i/teamlogos/leagues/500/nba.png",
     ),
     LeagueConfig(
         key="wnba",
         name="WNBA",
         short_name="WNBA",
         sport="basketball",
-        espn_slug="basketball/wnba",
+        sportsdb_league_id="4516",
+        sportsdb_league_name="WNBA",
+        sportsdb_sport="Basketball",
         kind="team",
         default_duration_minutes=135,
         league_keywords=["wnba", "wnba league pass"],
-        logo_url="https://a.espncdn.com/i/teamlogos/leagues/500/wnba.png",
     ),
     LeagueConfig(
         key="mlb",
         name="MLB",
         short_name="MLB",
         sport="baseball",
-        espn_slug="baseball/mlb",
+        sportsdb_league_id="4424",
+        sportsdb_league_name="MLB",
+        sportsdb_sport="Baseball",
         kind="team",
         default_duration_minutes=195,
         league_keywords=["mlb", "mlb.tv", "mlb extra innings"],
-        logo_url="https://a.espncdn.com/i/teamlogos/leagues/500/mlb.png",
     ),
     LeagueConfig(
         key="nhl",
         name="NHL",
         short_name="NHL",
         sport="hockey",
-        espn_slug="hockey/nhl",
+        sportsdb_league_id="4380",
+        sportsdb_league_name="NHL",
+        sportsdb_sport="Ice Hockey",
         kind="team",
         default_duration_minutes=165,
         league_keywords=["nhl", "nhl center ice", "espn+"],
-        logo_url="https://a.espncdn.com/i/teamlogos/leagues/500/nhl.png",
     ),
     LeagueConfig(
         key="ncaaf",
         name="NCAA Football",
         short_name="NCAAF",
         sport="football",
-        espn_slug="football/college-football",
+        sportsdb_league_id="4479",
+        sportsdb_league_name="NCAA Division 1",
+        sportsdb_sport="American Football",
         kind="team",
         default_duration_minutes=210,
         league_keywords=["ncaaf", "cfb", "college football"],
-        logo_url="https://a.espncdn.com/i/teamlogos/ncaa/500/ncaa.png",
     ),
     LeagueConfig(
         key="ncaab",
         name="NCAA Men's Basketball",
         short_name="NCAAB",
         sport="basketball",
-        espn_slug="basketball/mens-college-basketball",
+        sportsdb_league_id="4607",
+        sportsdb_league_name="NCAA Division I Basketball Mens",
+        sportsdb_sport="Basketball",
         kind="team",
         default_duration_minutes=135,
         league_keywords=["ncaab", "ncaam", "cbb", "college basketball"],
-        logo_url="https://a.espncdn.com/i/teamlogos/ncaa/500/ncaa.png",
     ),
     LeagueConfig(
         key="ncaaw",
         name="NCAA Women's Basketball",
         short_name="NCAAW",
         sport="basketball",
-        espn_slug="basketball/womens-college-basketball",
+        sportsdb_league_id="",  # Resolved dynamically from /all/leagues if listed
+        sportsdb_league_name="NCAA Division I Basketball Women",
+        sportsdb_sport="Basketball",
         kind="team",
         default_duration_minutes=135,
         league_keywords=["ncaaw", "wcbb", "womens college basketball"],
-        logo_url="https://a.espncdn.com/i/teamlogos/ncaa/500/ncaa.png",
     ),
     LeagueConfig(
         key="nwsl",
         name="NWSL",
         short_name="NWSL",
         sport="soccer",
-        espn_slug="soccer/usa.nwsl",
+        sportsdb_league_id="4521",
+        sportsdb_league_name="American NWSL",
+        sportsdb_sport="Soccer",
         kind="team",
         default_duration_minutes=130,
         fallback_broadcasts=["ION", "CBS", "CBSSN", "ESPN", "ESPN2", "Prime Video", "NWSL+"],
         league_keywords=["nwsl"],
-        logo_url="https://a.espncdn.com/i/leaguelogos/soccer/500/2323.png",
     ),
     # Soccer
     LeagueConfig(
@@ -129,7 +139,9 @@ LEAGUES: List[LeagueConfig] = [
         name="Premier League",
         short_name="EPL",
         sport="soccer",
-        espn_slug="soccer/eng.1",
+        sportsdb_league_id="4328",
+        sportsdb_league_name="English Premier League",
+        sportsdb_sport="Soccer",
         kind="team",
         default_duration_minutes=130,
         fallback_broadcasts=[
@@ -141,38 +153,41 @@ LEAGUES: List[LeagueConfig] = [
             "TNT Sports 1",
         ],
         league_keywords=["epl", "premier league", "bpl"],
-        logo_url="https://a.espncdn.com/i/leaguelogos/soccer/500/23.png",
     ),
     LeagueConfig(
         key="mls",
         name="MLS",
         short_name="MLS",
         sport="soccer",
-        espn_slug="soccer/usa.1",
+        sportsdb_league_id="4346",
+        sportsdb_league_name="American Major League Soccer",
+        sportsdb_sport="Soccer",
         kind="team",
         default_duration_minutes=130,
         fallback_broadcasts=["MLS Season Pass", "FOX", "FS1", "Apple TV"],
         league_keywords=["mls", "mls season pass"],
-        logo_url="https://a.espncdn.com/i/leaguelogos/soccer/500/19.png",
     ),
     LeagueConfig(
         key="bundesliga",
         name="Bundesliga",
         short_name="Bundesliga",
         sport="soccer",
-        espn_slug="soccer/ger.1",
+        sportsdb_league_id="4331",
+        sportsdb_league_name="German Bundesliga",
+        sportsdb_sport="Soccer",
         kind="team",
         default_duration_minutes=130,
         fallback_broadcasts=["ESPN+", "ESPN", "ESPN2", "ABC", "Sky Sport Bundesliga", "DAZN"],
         league_keywords=["bundesliga"],
-        logo_url="https://a.espncdn.com/i/leaguelogos/soccer/500/10.png",
     ),
     LeagueConfig(
         key="ucl",
         name="UEFA Champions League",
         short_name="UCL",
         sport="soccer",
-        espn_slug="soccer/uefa.champions",
+        sportsdb_league_id="4480",
+        sportsdb_league_name="UEFA Champions League",
+        sportsdb_sport="Soccer",
         kind="team",
         default_duration_minutes=135,
         fallback_broadcasts=[
@@ -185,7 +200,6 @@ LEAGUES: List[LeagueConfig] = [
             "DAZN",
         ],
         league_keywords=["ucl", "champions league", "uefa"],
-        logo_url="https://a.espncdn.com/i/leaguelogos/soccer/500/2.png",
     ),
     # Golf
     LeagueConfig(
@@ -193,24 +207,26 @@ LEAGUES: List[LeagueConfig] = [
         name="PGA Tour",
         short_name="PGA",
         sport="golf",
-        espn_slug="golf/pga",
+        sportsdb_league_id="4425",
+        sportsdb_league_name="PGA Tour",
+        sportsdb_sport="Golf",
         kind="golf",
         default_duration_minutes=360,
         fallback_broadcasts=["Golf Channel", "CBS", "NBC", "ESPN", "ESPN+", "Sky Sports Golf"],
         league_keywords=["pga", "pga tour", "golf"],
-        logo_url="https://a.espncdn.com/i/teamlogos/leagues/500/pga.png",
     ),
     LeagueConfig(
         key="lpga",
         name="LPGA Tour",
         short_name="LPGA",
         sport="golf",
-        espn_slug="golf/lpga",
+        sportsdb_league_id="4553",
+        sportsdb_league_name="LPGA Tour",
+        sportsdb_sport="Golf",
         kind="golf",
         default_duration_minutes=240,
         fallback_broadcasts=["Golf Channel", "NBC", "CBS", "ESPN+", "Sky Sports Golf"],
         league_keywords=["lpga", "golf"],
-        logo_url="https://a.espncdn.com/i/teamlogos/leagues/500/lpga.png",
     ),
     # Motorsport
     LeagueConfig(
@@ -218,32 +234,35 @@ LEAGUES: List[LeagueConfig] = [
         name="Formula 1",
         short_name="F1",
         sport="racing",
-        espn_slug="racing/f1",
+        sportsdb_league_id="4370",
+        sportsdb_league_name="Formula 1",
+        sportsdb_sport="Motorsport",
         kind="motorsport",
         default_duration_minutes=120,
         fallback_broadcasts=["ESPN", "ESPN2", "ABC", "ESPNU", "Sky Sports F1", "F1 TV"],
         league_keywords=["f1", "formula 1", "formula one"],
-        logo_url="https://a.espncdn.com/i/teamlogos/leagues/500/f1.png",
     ),
     LeagueConfig(
         key="indycar",
         name="IndyCar",
         short_name="IndyCar",
         sport="racing",
-        espn_slug="racing/irl",
+        sportsdb_league_id="4373",
+        sportsdb_league_name="IndyCar Series",
+        sportsdb_sport="Motorsport",
         kind="motorsport",
         default_duration_minutes=150,
         fallback_broadcasts=["FOX", "FS1", "FS2", "NBC", "USA Network", "Sky Sports F1"],
         league_keywords=["indycar", "indy car", "ntt indycar"],
-        logo_url="https://a.espncdn.com/i/teamlogos/leagues/500/irl.png",
     ),
     LeagueConfig(
         key="motogp",
         name="MotoGP",
         short_name="MotoGP",
         sport="racing",
-        espn_slug="",
-        source="motogp_pulselive",
+        sportsdb_league_id="4407",
+        sportsdb_league_name="MotoGP",
+        sportsdb_sport="Motorsport",
         kind="motorsport",
         default_duration_minutes=90,
         fallback_broadcasts=[
@@ -258,9 +277,11 @@ LEAGUES: List[LeagueConfig] = [
             "DAZN",
         ],
         league_keywords=["motogp", "moto gp"],
-        logo_url="https://resources.motogp.pulselive.com/photo-resources/2023/03/23/motogp-logo.png",
     ),
 ]
 
 LEAGUES_BY_KEY: Dict[str, LeagueConfig] = {league.key: league for league in LEAGUES}
+LEAGUES_BY_SPORTSDB_ID: Dict[str, LeagueConfig] = {
+    league.sportsdb_league_id: league for league in LEAGUES if league.sportsdb_league_id
+}
 DEFAULT_LEAGUE_KEYS: List[str] = [league.key for league in LEAGUES]

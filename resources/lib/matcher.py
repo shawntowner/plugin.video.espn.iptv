@@ -1,4 +1,4 @@
-"""Intelligent matcher pairing ESPN sporting events with IPTV M3U channels."""
+"""Intelligent matcher pairing SportsDB sporting events with IPTV M3U channels."""
 
 import json
 import os
@@ -16,7 +16,7 @@ class NetworkRule:
     """Matching rules for a single canonical sports broadcast network."""
 
     canonical: str
-    espn_names: Tuple[str, ...]
+    network_names: Tuple[str, ...]
     channel_regexes: Tuple[str, ...]
     exclude_regexes: Tuple[str, ...] = ()
     preferred_region: str = ""
@@ -27,46 +27,46 @@ BUILTIN_NETWORK_RULES: List[NetworkRule] = [
     # --- ESPN Family ---
     NetworkRule(
         canonical="ESPN",
-        espn_names=("espn", "espn hd", "espn usa"),
+        network_names=("espn", "espn hd", "espn usa", "espn us"),
         channel_regexes=(r"^espn(?:\s+(?:usa|us|1|network|television))?$",),
         exclude_regexes=(r"espn\s*[234u\+]|\bespnews\b|espn\s*(?:plus|deportes|play|sec|acc|goal|classic)",),
         preferred_region="US",
     ),
     NetworkRule(
         canonical="ESPN2",
-        espn_names=("espn2", "espn 2"),
+        network_names=("espn2", "espn 2", "espn2 usa", "espn 2 usa"),
         channel_regexes=(r"^espn\s*2(?:\s+(?:usa|us))?$",),
         exclude_regexes=(r"deportes",),
         preferred_region="US",
     ),
     NetworkRule(
         canonical="ESPNU",
-        espn_names=("espnu", "espn u"),
+        network_names=("espnu", "espn u"),
         channel_regexes=(r"^espn\s*u$",),
         preferred_region="US",
     ),
     NetworkRule(
         canonical="ESPNEWS",
-        espn_names=("espnews", "espn news"),
+        network_names=("espnews", "espn news"),
         channel_regexes=(r"^espn\s*news$|^espnews$",),
         preferred_region="US",
     ),
     NetworkRule(
         canonical="ESPN Deportes",
-        espn_names=("espn deportes",),
+        network_names=("espn deportes",),
         channel_regexes=(r"\bespn\s*deportes\b",),
         preferred_region="US",
     ),
     NetworkRule(
         canonical="ESPN+",
-        espn_names=("espn+", "espn plus"),
+        network_names=("espn+", "espn plus"),
         channel_regexes=(r"\bespn\s*(?:\+|plus)\b",),
         preferred_region="US",
     ),
     # --- Big 4 US Broadcast Networks ---
     NetworkRule(
         canonical="ABC",
-        espn_names=("abc",),
+        network_names=("abc", "abc usa", "abc us", "abc network"),
         channel_regexes=(
             r"^abc(?:\s+(?:network|usa|us|tv|hd|7|wabc|kabc|wls|wpvi))?$",
             r"^abc\s+\d+\b",
@@ -77,7 +77,7 @@ BUILTIN_NETWORK_RULES: List[NetworkRule] = [
     ),
     NetworkRule(
         canonical="CBS",
-        espn_names=("cbs",),
+        network_names=("cbs", "cbs usa", "cbs us", "cbs network"),
         channel_regexes=(
             r"^cbs(?:\s+(?:network|usa|us|tv|2|wcbs|kcbs|wbbm))?$",
             r"^cbs\s+\d+\b",
@@ -88,7 +88,7 @@ BUILTIN_NETWORK_RULES: List[NetworkRule] = [
     ),
     NetworkRule(
         canonical="NBC",
-        espn_names=("nbc",),
+        network_names=("nbc", "nbc usa", "nbc us", "nbc network"),
         channel_regexes=(
             r"^nbc(?:\s+(?:network|usa|us|tv|4|wnbc|knbc|wmaq))?$",
             r"^nbc\s+\d+\b",
@@ -99,7 +99,7 @@ BUILTIN_NETWORK_RULES: List[NetworkRule] = [
     ),
     NetworkRule(
         canonical="FOX",
-        espn_names=("fox",),
+        network_names=("fox", "fox usa", "fox us", "fox network"),
         channel_regexes=(
             r"^fox(?:\s+(?:network|usa|us|tv|5|wnyw|kttv|wfld))?$",
             r"^fox\s+\d+\b",
@@ -112,13 +112,13 @@ BUILTIN_NETWORK_RULES: List[NetworkRule] = [
     ),
     NetworkRule(
         canonical="CW",
-        espn_names=("cw", "the cw"),
+        network_names=("cw", "the cw"),
         channel_regexes=(r"^(?:the\s+)?cw(?:\s+\d+|\s+wpix|\s+ktla)?$",),
         preferred_region="US",
     ),
     NetworkRule(
         canonical="ION",
-        espn_names=("ion", "ion television"),
+        network_names=("ion", "ion television"),
         channel_regexes=(r"^ion(?:\s+(?:tv|television|network))?$",),
         exclude_regexes=(r"ion\s*(?:mystery|plus)",),
         preferred_region="US",
@@ -126,183 +126,183 @@ BUILTIN_NETWORK_RULES: List[NetworkRule] = [
     # --- National US Cable & Sports Networks ---
     NetworkRule(
         canonical="FS1",
-        espn_names=("fs1", "fox sports 1", "fox sports one"),
+        network_names=("fs1", "fox sports 1", "fox sports one", "fs1 usa"),
         channel_regexes=(r"^(?:fox\s*sports\s*1|fs\s*1)$", r"\bfox\s*sports\s*1\b", r"\bfs1\b"),
         exclude_regexes=(r"\bfs\s*2\b|fox\s*sports\s*2",),
         preferred_region="US",
     ),
     NetworkRule(
         canonical="FS2",
-        espn_names=("fs2", "fox sports 2", "fox sports two"),
+        network_names=("fs2", "fox sports 2", "fox sports two", "fs2 usa"),
         channel_regexes=(r"^(?:fox\s*sports\s*2|fs\s*2)$", r"\bfox\s*sports\s*2\b", r"\bfs2\b"),
         preferred_region="US",
     ),
     NetworkRule(
         canonical="TNT",
-        espn_names=("tnt", "tnt usa"),
+        network_names=("tnt", "tnt usa", "tnt us"),
         channel_regexes=(r"^tnt(?:\s+(?:usa|us|network|drama))?$",),
         exclude_regexes=(r"\btnt\s*sports\b",),
         preferred_region="US",
     ),
     NetworkRule(
         canonical="TBS",
-        espn_names=("tbs",),
+        network_names=("tbs", "tbs usa"),
         channel_regexes=(r"^tbs(?:\s+(?:usa|us|network))?$",),
         preferred_region="US",
     ),
     NetworkRule(
         canonical="truTV",
-        espn_names=("trutv", "tru tv"),
+        network_names=("trutv", "tru tv", "trutv usa"),
         channel_regexes=(r"^tru\s*tv(?:\s+(?:usa|us))?$",),
         preferred_region="US",
     ),
     NetworkRule(
         canonical="USA Network",
-        espn_names=("usa", "usa net", "usa network"),
+        network_names=("usa", "usa net", "usa network"),
         channel_regexes=(r"^usa\s*network$", r"^usa\s*tv$", r"^usa$"),
         exclude_regexes=(r"usa\s*today",),
         preferred_region="US",
     ),
     NetworkRule(
         canonical="CBS Sports Network",
-        espn_names=("cbssn", "cbs sports network", "cbs sports net", "cbs sn"),
+        network_names=("cbssn", "cbs sports network", "cbs sports net", "cbs sn", "cbs sports"),
         channel_regexes=(r"\bcbs\s*sports\s*(?:network|net)?\b", r"\bcbssn\b"),
         exclude_regexes=(r"golazo|hq",),
         preferred_region="US",
     ),
     NetworkRule(
         canonical="Golf Channel",
-        espn_names=("golf", "golf channel", "the golf channel"),
+        network_names=("golf", "golf channel", "the golf channel"),
         channel_regexes=(r"^(?:the\s+)?golf\s*channel$", r"\bgolf\s*channel\b"),
         exclude_regexes=(r"sky\s*sports\s*golf",),
         preferred_region="US",
     ),
     NetworkRule(
         canonical="NFL Network",
-        espn_names=("nfln", "nfl net", "nfl network"),
+        network_names=("nfln", "nfl net", "nfl network"),
         channel_regexes=(r"\bnfl\s*network\b", r"^nfln$"),
         preferred_region="US",
     ),
     NetworkRule(
         canonical="NFL RedZone",
-        espn_names=("nfl redzone", "redzone"),
+        network_names=("nfl redzone", "redzone"),
         channel_regexes=(r"\bred\s*zone\b",),
         preferred_region="US",
     ),
     NetworkRule(
         canonical="NBA TV",
-        espn_names=("nbatv", "nba tv"),
+        network_names=("nbatv", "nba tv"),
         channel_regexes=(r"\bnba\s*tv\b", r"^nbatv$"),
         preferred_region="US",
     ),
     NetworkRule(
         canonical="MLB Network",
-        espn_names=("mlbn", "mlb net", "mlb network"),
+        network_names=("mlbn", "mlb net", "mlb network"),
         channel_regexes=(r"\bmlb\s*network\b", r"^mlbn$"),
         preferred_region="US",
     ),
     NetworkRule(
         canonical="NHL Network",
-        espn_names=("nhln", "nhl net", "nhl network"),
+        network_names=("nhln", "nhl net", "nhl network"),
         channel_regexes=(r"\bnhl\s*network\b", r"^nhln$"),
         preferred_region="US",
     ),
     NetworkRule(
         canonical="SEC Network",
-        espn_names=("secn", "sec network", "sec net", "secn+"),
+        network_names=("secn", "sec network", "sec net", "secn+"),
         channel_regexes=(r"\bsec\s*network\b", r"^secn$"),
         preferred_region="US",
     ),
     NetworkRule(
         canonical="ACC Network",
-        espn_names=("accn", "acc network", "acc net", "accnx"),
+        network_names=("accn", "acc network", "acc net", "accnx"),
         channel_regexes=(r"\bacc\s*network\b", r"^accn$"),
         preferred_region="US",
     ),
     NetworkRule(
         canonical="Big Ten Network",
-        espn_names=("btn", "big ten network", "big 10 network", "b1g"),
+        network_names=("btn", "big ten network", "big 10 network", "b1g"),
         channel_regexes=(r"\bbig\s*(?:ten|10)\s*network\b", r"^btn$"),
         preferred_region="US",
     ),
     # --- Streaming / Pass Networks ---
     NetworkRule(
         canonical="Peacock",
-        espn_names=("peacock",),
+        network_names=("peacock", "peacock tv", "peacock premium"),
         channel_regexes=(r"\bpeacock\b",),
         preferred_region="US",
     ),
     NetworkRule(
         canonical="Paramount+",
-        espn_names=("paramount+", "paramount plus"),
+        network_names=("paramount+", "paramount plus"),
         channel_regexes=(r"\bparamount\s*(?:\+|plus)\b",),
         exclude_regexes=(r"paramount\s*network",),
         preferred_region="US",
     ),
     NetworkRule(
         canonical="Prime Video",
-        espn_names=("prime video", "amazon prime", "amazon prime video", "prime"),
+        network_names=("prime video", "amazon prime", "amazon prime video", "prime"),
         channel_regexes=(r"\b(?:amazon\s*)?prime\s*(?:video|sports|live)\b",),
         preferred_region="US",
     ),
     NetworkRule(
         canonical="MLS Season Pass",
-        espn_names=("mls season pass", "apple tv", "apple tv+"),
+        network_names=("mls season pass", "apple tv", "apple tv+"),
         channel_regexes=(r"\bmls\s*(?:season\s*pass|pass|\d+)\b", r"\bapple\s*tv\b"),
         preferred_region="US",
     ),
     # --- Major US RSNs & Canadian Sports ---
     NetworkRule(
         canonical="YES Network",
-        espn_names=("yes", "yes network"),
+        network_names=("yes", "yes network"),
         channel_regexes=(r"^yes(?:\s+network)?$", r"\byes\s*network\b"),
         preferred_region="US",
     ),
     NetworkRule(
         canonical="NESN",
-        espn_names=("nesn", "nesn+", "nesn plus"),
+        network_names=("nesn", "nesn+", "nesn plus"),
         channel_regexes=(r"\bnesn\b",),
         preferred_region="US",
     ),
     NetworkRule(
         canonical="MSG",
-        espn_names=("msg", "msg+", "msgsn", "msg sportsnet"),
+        network_names=("msg", "msg+", "msgsn", "msg sportsnet"),
         channel_regexes=(r"^msg(?:\s*(?:\+|2|sn|sportsnet|network))?$",),
         preferred_region="US",
     ),
     NetworkRule(
         canonical="SNY",
-        espn_names=("sny",),
+        network_names=("sny",),
         channel_regexes=(r"^sny$", r"\bsny\s*tv\b"),
         preferred_region="US",
     ),
     NetworkRule(
         canonical="MASN",
-        espn_names=("masn", "masn2"),
+        network_names=("masn", "masn2"),
         channel_regexes=(r"\bmasn\b",),
         preferred_region="US",
     ),
     NetworkRule(
         canonical="Marquee Sports Network",
-        espn_names=("marquee", "marquee sports network", "marq"),
+        network_names=("marquee", "marquee sports network", "marq"),
         channel_regexes=(r"\bmarquee\b",),
         preferred_region="US",
     ),
     NetworkRule(
         canonical="Altitude",
-        espn_names=("altitude", "altitude sports", "alt"),
+        network_names=("altitude", "altitude sports", "alt"),
         channel_regexes=(r"\baltitude\b",),
         preferred_region="US",
     ),
     NetworkRule(
         canonical="Space City Home Network",
-        espn_names=("space city home network", "schn", "space city"),
+        network_names=("space city home network", "schn", "space city"),
         channel_regexes=(r"\bspace\s*city\b", r"^schn$"),
         preferred_region="US",
     ),
     NetworkRule(
         canonical="FanDuel Sports Network",
-        espn_names=(
+        network_names=(
             "fanduel sports network",
             "fanduel sn",
             "bally sports",
@@ -313,7 +313,7 @@ BUILTIN_NETWORK_RULES: List[NetworkRule] = [
     ),
     NetworkRule(
         canonical="NBC Sports",
-        espn_names=(
+        network_names=(
             "nbcsn",
             "nbc sports",
             "nbcs boston",
@@ -331,97 +331,97 @@ BUILTIN_NETWORK_RULES: List[NetworkRule] = [
     ),
     NetworkRule(
         canonical="Sportsnet",
-        espn_names=("sportsnet", "sn", "sn1", "sno", "snw", "snp", "sne", "sportsnet one", "sportsnet 360"),
+        network_names=("sportsnet", "sn", "sn1", "sno", "snw", "snp", "sne", "sportsnet one", "sportsnet 360"),
         channel_regexes=(r"\bsportsnet\b", r"^sn\s*(?:one|1|360|o|w|p|e)$"),
         preferred_region="CA",
     ),
     NetworkRule(
         canonical="TSN",
-        espn_names=("tsn", "tsn1", "tsn2", "tsn3", "tsn4", "tsn5", "tsn+"),
+        network_names=("tsn", "tsn1", "tsn2", "tsn3", "tsn4", "tsn5", "tsn+"),
         channel_regexes=(r"\btsn\s*[1-5]?\b",),
         preferred_region="CA",
     ),
     # --- International / UK / Soccer / Motorsport Networks ---
     NetworkRule(
         canonical="Sky Sports Premier League",
-        espn_names=("sky sports premier league", "sky sports pl"),
-        channel_regexes=(r"\bsky\s*sports?\s*(?:premier\s*league|pl)\b",),
+        network_names=("sky sports premier league", "sky sports pl", "sky sports football"),
+        channel_regexes=(r"\bsky\s*sports?\s*(?:premier\s*league|pl|football)\b",),
         preferred_region="UK",
     ),
     NetworkRule(
         canonical="Sky Sports Main Event",
-        espn_names=("sky sports main event",),
+        network_names=("sky sports main event", "sky sports"),
         channel_regexes=(r"\bsky\s*sports?\s*main\s*event\b",),
         preferred_region="UK",
     ),
     NetworkRule(
         canonical="Sky Sports F1",
-        espn_names=("sky sports f1", "sky sport f1"),
+        network_names=("sky sports f1", "sky sport f1"),
         channel_regexes=(r"\bsky\s*sports?\s*f1\b",),
         preferred_region="UK",
     ),
     NetworkRule(
         canonical="Sky Sports Golf",
-        espn_names=("sky sports golf",),
+        network_names=("sky sports golf",),
         channel_regexes=(r"\bsky\s*sports?\s*golf\b",),
         preferred_region="UK",
     ),
     NetworkRule(
         canonical="Sky Sport Bundesliga",
-        espn_names=("sky sport bundesliga", "sky bundesliga"),
+        network_names=("sky sport bundesliga", "sky bundesliga"),
         channel_regexes=(r"\bsky\s*sports?\s*bundesliga\b",),
         preferred_region="DE",
     ),
     NetworkRule(
         canonical="Sky Sport MotoGP",
-        espn_names=("sky sport motogp", "sky sports motogp"),
+        network_names=("sky sport motogp", "sky sports motogp"),
         channel_regexes=(r"\bsky\s*sports?\s*moto\s*gp\b",),
         preferred_region="UK",
     ),
     NetworkRule(
         canonical="TNT Sports 1",
-        espn_names=("tnt sports 1", "bt sport 1"),
+        network_names=("tnt sports 1", "tnt sports", "tnt sports 1 uk", "bt sport 1"),
         channel_regexes=(r"\b(?:tnt\s*sports?|bt\s*sports?)\s*1\b",),
         preferred_region="UK",
     ),
     NetworkRule(
         canonical="TNT Sports 2",
-        espn_names=("tnt sports 2", "bt sport 2"),
+        network_names=("tnt sports 2", "tnt sports 2 uk", "bt sport 2"),
         channel_regexes=(r"\b(?:tnt\s*sports?|bt\s*sports?)\s*2\b",),
         preferred_region="UK",
     ),
     NetworkRule(
         canonical="TNT Sports 3",
-        espn_names=("tnt sports 3", "bt sport 3"),
+        network_names=("tnt sports 3", "tnt sports 3 uk", "bt sport 3"),
         channel_regexes=(r"\b(?:tnt\s*sports?|bt\s*sports?)\s*3\b",),
         preferred_region="UK",
     ),
     NetworkRule(
         canonical="TNT Sports 4",
-        espn_names=("tnt sports 4", "bt sport 4"),
+        network_names=("tnt sports 4", "tnt sports 4 uk", "bt sport 4"),
         channel_regexes=(r"\b(?:tnt\s*sports?|bt\s*sports?)\s*4\b",),
         preferred_region="UK",
     ),
     NetworkRule(
         canonical="F1 TV",
-        espn_names=("f1 tv", "f1tv"),
+        network_names=("f1 tv", "f1tv", "f1 tv pro"),
         channel_regexes=(r"\bf1\s*tv\b", r"\bformula\s*1\b"),
         preferred_region="US",
     ),
     NetworkRule(
         canonical="MotoGP",
-        espn_names=("motogp", "moto gp", "motogp videopass"),
+        network_names=("motogp", "moto gp", "motogp videopass"),
         channel_regexes=(r"\bmoto\s*gp\b",),
         preferred_region="UK",
     ),
     NetworkRule(
         canonical="DAZN",
-        espn_names=("dazn",),
+        network_names=("dazn", "dazn usa", "dazn uk", "dazn canada", "dazn de"),
         channel_regexes=(r"\bdazn\b",),
     ),
     NetworkRule(
         canonical="beIN Sports",
-        espn_names=("bein sports", "bein", "bein sports usa"),
+        network_names=("bein sports", "bein", "bein sports usa"),
         channel_regexes=(r"\bbein\s*sports?\b",),
     ),
 ]
@@ -429,7 +429,7 @@ BUILTIN_NETWORK_RULES: List[NetworkRule] = [
 
 STARTER_ALIASES_TEMPLATE: Dict[str, List[str]] = {
     "_comment": [
-        "Map ESPN broadcast names (keys) to custom IPTV channel name substrings (values).",
+        "Map SportsDB broadcast names (keys) to custom IPTV channel name substrings (values).",
         "Example: 'FanDuel SN SoCal': ['Bally Sports SoCal', 'FanDuel SoCal']",
     ],
     "ESPN": ["ESPN"],
@@ -553,7 +553,7 @@ class EventMatcher:
         ]
 
         # Precompile builtin rules and lookup map
-        self._espn_to_rule: Dict[str, NetworkRule] = {}
+        self._network_to_rule: Dict[str, NetworkRule] = {}
         self._compiled_rules: Dict[
             str, Tuple[List[re.Pattern], List[re.Pattern], NetworkRule]
         ] = {}
@@ -561,8 +561,8 @@ class EventMatcher:
             inc_pats = [re.compile(p, re.IGNORECASE) for p in rule.channel_regexes]
             exc_pats = [re.compile(p, re.IGNORECASE) for p in rule.exclude_regexes]
             self._compiled_rules[rule.canonical] = (inc_pats, exc_pats, rule)
-            for alias in rule.espn_names:
-                self._espn_to_rule[alias.lower()] = rule
+            for alias in rule.network_names:
+                self._network_to_rule[alias.lower()] = rule
 
         # Precompute channel search text once for speed on large playlists
         self._channel_index: List[Tuple[IPTVChannel, str, str, str]] = []
@@ -685,10 +685,10 @@ class EventMatcher:
                 return results
 
         # 2. Check builtin curated network rules
-        rule = self._espn_to_rule.get(b_lower)
+        rule = self._network_to_rule.get(b_lower)
         if rule is None:
             # Handle regional network variants like "FanDuel SN Southeast" or "NBC Sports Bay Area"
-            for alias_key, candidate_rule in self._espn_to_rule.items():
+            for alias_key, candidate_rule in self._network_to_rule.items():
                 if len(alias_key) >= 6 and alias_key in b_lower:
                     rule = candidate_rule
                     break
@@ -825,7 +825,7 @@ class EventMatcher:
             selected = ranked[:max_feeds]
             for feed_idx, (score, ch, b_label, reason) in enumerate(selected, start=1):
                 suffix = f"_f{feed_idx}" if feed_idx > 1 else ""
-                channel_id = f"espn.iptv.{event.event_id}{suffix}"
+                channel_id = f"sportsdb.iptv.{event.event_id}{suffix}"
                 display_name = self._format_channel_name(event, b_label, feed_idx)
                 matched.append(
                     MatchedEventChannel(

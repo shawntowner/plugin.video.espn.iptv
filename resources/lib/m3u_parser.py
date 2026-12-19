@@ -266,7 +266,7 @@ def load_m3u_text(
     source_type: int,
     m3u_url: str = "",
     m3u_file: str = "",
-    user_agent: str = "Mozilla/5.0 (Kodi ESPN Live Sports PVR)",
+    user_agent: str = "Mozilla/5.0 (Kodi SportsDB Live Sports PVR)",
     cache_path: Optional[str] = None,
     cache_minutes: int = 60,
     http_get_bytes: Optional[Callable[[str, Dict[str, str]], bytes]] = None,
@@ -296,7 +296,7 @@ def load_m3u_text(
                 return cached
 
     headers = {
-        "User-Agent": user_agent or "Mozilla/5.0 (Kodi ESPN Live Sports PVR)",
+        "User-Agent": user_agent or "Mozilla/5.0 (Kodi SportsDB Live Sports PVR)",
         "Accept": "*/*",
         "Accept-Encoding": "gzip",
     }

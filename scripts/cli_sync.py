@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Standalone CLI runner to test ESPN Live Sports PVR outside Kodi."""
+"""Standalone CLI runner to test SportsDB Live Sports PVR outside Kodi."""
 
 import argparse
 import os
@@ -17,7 +17,12 @@ from resources.lib.sync import run_sync
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Run ESPN Live Sports PVR sync from the command line."
+        description="Run SportsDB Live Sports PVR sync from the command line."
+    )
+    parser.add_argument(
+        "--api-key",
+        default=os.environ.get("SPORTSDB_API_KEY", ""),
+        help="TheSportsDB v2 API key (or set SPORTSDB_API_KEY env var)",
     )
     src = parser.add_mutually_exclusive_group(required=True)
     src.add_argument("--m3u-url", help="Remote M3U/M3U8 playlist URL")
@@ -57,7 +62,11 @@ def main() -> int:
     )
     args = parser.parse_args()
 
+    if not (args.api_key or "").strip():
+        parser.error("A TheSportsDB v2 API key is required via --api-key or SPORTSDB_API_KEY.")
+
     config = SyncConfig(
+        sportsdb_api_key=args.api_key.strip(),
         m3u_source_type=1 if args.m3u_file else 0,
         m3u_url=args.m3u_url or "",
         m3u_file=args.m3u_file or "",

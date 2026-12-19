@@ -183,7 +183,7 @@ def build_xmltv(
     lines: List[str] = [
         '<?xml version="1.0" encoding="UTF-8"?>',
         '<!DOCTYPE tv SYSTEM "xmltv.dtd">',
-        '<tv generator-info-name="ESPN Live Sports PVR" generator-info-url="https://github.com/townhaus/plugin.video.espn.iptv">',
+        '<tv generator-info-name="SportsDB Live Sports PVR" generator-info-url="https://github.com/townhaus/plugin.video.espn.iptv">',
     ]
 
     for mc in matched_channels:
@@ -283,7 +283,7 @@ def build_iptv_manager_epg(
 def build_match_report(result: SyncResult) -> str:
     """Create a diagnostic report showing matched channels, unmatched events, and API errors."""
     lines: List[str] = [
-        "=== ESPN Live Sports PVR — Sync Report ===",
+        "=== SportsDB Live Sports PVR — Sync Report ===",
         f"Synced (UTC):       {result.synced_at_utc.strftime('%Y-%m-%d %H:%M:%S UTC')}",
         f"Source M3U Channels:{result.total_m3u_channels}",
         f"Events Discovered:  {result.total_events}",

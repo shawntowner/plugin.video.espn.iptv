@@ -11,10 +11,10 @@ from resources.lib.kodi_bridge import (
     log_error,
     notify,
 )
-from resources.lib.sync import is_source_configured, run_sync
+from resources.lib.sync import is_api_key_configured, is_source_configured, run_sync
 
 
-class ESPNSportsMonitor(xbmc.Monitor):
+class SportsDBMonitor(xbmc.Monitor):
     """Tracks Kodi settings changes so the service reacts immediately."""
 
     def __init__(self) -> None:
@@ -27,6 +27,9 @@ class ESPNSportsMonitor(xbmc.Monitor):
 
 def _run_background_sync(notify_user: bool = True) -> None:
     config = load_config_from_kodi()
+    if not is_api_key_configured(config):
+        log("Skipping background sync: no TheSportsDB v2 API key configured yet.")
+        return
     if not is_source_configured(config):
         log("Skipping background sync: no M3U playlist URL or local file configured yet.")
         return
@@ -44,7 +47,7 @@ def _run_background_sync(notify_user: bool = True) -> None:
 
 
 def main() -> None:
-    monitor = ESPNSportsMonitor()
+    monitor = SportsDBMonitor()
     addon = get_addon()
     startup_delay = max(0, addon.getSettingInt("startup_delay_seconds"))
     log(f"Service starting (startup delay: {startup_delay}s).")

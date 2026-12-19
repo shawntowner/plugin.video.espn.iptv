@@ -1,4 +1,4 @@
-"""Data models for ESPN Live Sports PVR."""
+"""Data models for SportsDB Live Sports PVR."""
 
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -105,10 +105,11 @@ class MatchedEventChannel:
 class SyncConfig:
     """Runtime configuration extracted from Kodi settings or CLI overrides."""
 
+    sportsdb_api_key: str = ""
     m3u_source_type: int = 0  # 0=URL, 1=Local file
     m3u_url: str = ""
     m3u_file: str = ""
-    m3u_user_agent: str = "Mozilla/5.0 (Kodi ESPN Live Sports PVR)"
+    m3u_user_agent: str = "Mozilla/5.0 (Kodi SportsDB Live Sports PVR)"
     m3u_include_groups: List[str] = field(default_factory=list)
     m3u_exclude_groups: List[str] = field(
         default_factory=lambda: ["VOD", "Movies", "Series", "XXX", "Adult", "24/7"]

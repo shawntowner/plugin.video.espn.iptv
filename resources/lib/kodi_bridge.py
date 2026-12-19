@@ -34,7 +34,7 @@ def log_error(message: str) -> None:
     log(message, xbmc.LOGERROR)
 
 
-def notify(message: str, heading: str = "ESPN Live Sports PVR", error: bool = False) -> None:
+def notify(message: str, heading: str = "SportsDB Live Sports PVR", error: bool = False) -> None:
     icon = xbmcgui.NOTIFICATION_ERROR if error else xbmcgui.NOTIFICATION_INFO
     xbmcgui.Dialog().notification(heading, message, icon, 4500)
 
@@ -58,11 +58,12 @@ def load_config_from_kodi(addon: Optional[xbmcaddon.Addon] = None) -> SyncConfig
     raw_output_dir = ad.getSettingString("output_dir")
 
     return SyncConfig(
+        sportsdb_api_key=ad.getSettingString("sportsdb_api_key").strip(),
         m3u_source_type=ad.getSettingInt("m3u_source_type"),
         m3u_url=ad.getSettingString("m3u_url").strip(),
         m3u_file=translate_path(raw_m3u_file).strip() if raw_m3u_file else "",
         m3u_user_agent=ad.getSettingString("m3u_user_agent").strip()
-        or "Mozilla/5.0 (Kodi ESPN Live Sports PVR)",
+        or "Mozilla/5.0 (Kodi SportsDB Live Sports PVR)",
         m3u_include_groups=_split_csv(ad.getSettingString("m3u_include_groups")),
         m3u_exclude_groups=_split_csv(ad.getSettingString("m3u_exclude_groups")),
         m3u_cache_minutes=ad.getSettingInt("m3u_cache_minutes"),
@@ -76,7 +77,7 @@ def load_config_from_kodi(addon: Optional[xbmcaddon.Addon] = None) -> SyncConfig
         group_mode=ad.getSettingInt("group_mode"),
         channel_name_format=ad.getSettingInt("channel_name_format"),
         stream_mode=ad.getSettingInt("stream_mode"),
-        iptv_manager_enabled=ad.getSettingBool("iptv.enabled"),
+        iptv_manager_enabled=ad.getSettingBool("iptv_enabled"),
         output_dir=translate_path(raw_output_dir).strip() if raw_output_dir else "",
         addon_data_dir=addon_data,
         notify_on_refresh=ad.getSettingBool("notify_on_refresh"),

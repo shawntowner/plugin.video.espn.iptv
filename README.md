@@ -1,30 +1,40 @@
-# ESPN Live Sports PVR (`plugin.video.espn.iptv`)
+# SportsDB Live Sports PVR (`plugin.video.espn.iptv`)
 
-A Kodi add-on (Kodi 19 Matrix / 20 Nexus / 21 Omega / 22 Piers) that queries ESPN's public Scoreboard API (plus MotoGP's official PulseLive schedule API), matches today's sporting events against your IPTV M3U/M3U8 channel list, and dynamically generates **Live TV channels + XMLTV EPG** for Kodi PVR via both **PVR IPTV Simple Client** (`pvr.iptvsimple`) and **IPTV Manager** (`service.iptv.manager`).
+A Kodi add-on (Kodi 19 Matrix / 20 Nexus / 21 Omega / 22 Piers) that queries **TheSportsDB v2 API** (league schedules, daily TV broadcast listings, and live scores), matches today's sporting events against your IPTV M3U/M3U8 channel list, and dynamically generates **Live TV channels + XMLTV EPG** for Kodi PVR via both **PVR IPTV Simple Client** (`pvr.iptvsimple`) and **IPTV Manager** (`service.iptv.manager`).
 
 > **Zero external Python dependencies:** Uses only Python 3 standard library modules (`urllib`, `json`, `socket`, `xml`, `concurrent.futures`).
+> **Requires a paid TheSportsDB v2 API key** (passed via the `X-API-KEY` HTTP header).
 
 ---
 
 ## Supported Sports & Leagues
 
-All leagues are enabled by default and individually toggleable in add-on settings:
+All leagues are enabled by default and individually toggleable in add-on settings (all powered by TheSportsDB v2 API):
 
-| Category | Leagues | Source API |
+| Category | Leagues | TheSportsDB League IDs |
 |---|---|---|
-| **Major US Sports** | NFL, NBA, WNBA, MLB, NHL, NCAAF, NCAAB, NCAAW, NWSL | ESPN Public Scoreboard API |
-| **Soccer** | English Premier League (EPL), MLS, Bundesliga, UEFA Champions League | ESPN Public Scoreboard API |
-| **Golf** | PGA Tour, LPGA Tour | ESPN Public Scoreboard API |
-| **Motorsport** | Formula 1 (F1), IndyCar, MotoGP | ESPN API (F1, IndyCar) + MotoGP PulseLive API |
+| **Major US Sports** | NFL, NBA, WNBA, MLB, NHL, NCAAF, NCAAB, NCAAW, NWSL | `4391`, `4387`, `4516`, `4424`, `4380`, `4479`, `4607`, auto-resolved, `4521` |
+| **Soccer** | English Premier League (EPL), MLS, Bundesliga, UEFA Champions League | `4328`, `4346`, `4331`, `4480` |
+| **Golf** | PGA Tour, LPGA Tour | `4425`, `4553` |
+| **Motorsport** | Formula 1 (F1), IndyCar, MotoGP | `4370`, `4373`, `4407` |
 
-*Motorsport weekends (F1, IndyCar, MotoGP) automatically expand into individual daily sessions (Practice, Qualifying, Sprint, Race), and multi-day Golf tournaments generate active daily Round channels.*
+*Multi-day Golf tournaments generate active daily Round channels, and Motorsport events automatically classify Practice, Qualifying, Sprint, and Race sessions.*
+
+### TheSportsDB v2 Endpoints Used
+
+All requests authenticate with `X-API-KEY: <your_api_key>` against `https://www.thesportsdb.com/api/v2/json`:
+
+- `GET /filter/tv/day/{YYYY-MM-DD}` — daily TV broadcast listings across networks and regions
+- `GET /livescore/all` — real-time scores and live status overlay
+- `GET /schedule/next/league/{idLeague}` & `GET /schedule/previous/league/{idLeague}` — upcoming, live, and recently completed league events
+- `GET /all/leagues` — lazy lookup for leagues without a static ID (e.g. NCAAW)
 
 ---
 
 ## How Matching Works
 
 1. **Direct Event / Matchup Channels** *(highest priority when enabled)*: Detects dedicated sports/PPV/League Pass channels whose names include both teams (e.g. `NBA 04: Los Angeles Lakers vs Boston Celtics`) or tournament/GP name.
-2. **Curated Broadcast Network Rules**: Maps ESPN's listed broadcasters (national & regional) against normalized IPTV channel names while preventing false positives:
+2. **Curated Broadcast Network Rules**: Maps TheSportsDB's TV broadcast networks (`strChannel` / `strTVStation`) against normalized IPTV channel names while preventing false positives:
    - `ESPN` will **not** match `ESPN2`, `ESPNU`, `ESPNews`, or `ESPN+`.
    - `FOX` will **not** match `Fox News`, `FS1`, or `FS2`.
    - `NBC` will **not** match `MSNBC`, `CNBC`, or `NBC Sports`.
@@ -32,7 +42,7 @@ All leagues are enabled by default and individually toggleable in add-on setting
    - `TNT` (US) and `TNT Sports 1-4` (UK) are kept distinct.
 3. **Quality & Region Ranking**: Automatically prefers higher-quality streams (`4K/UHD` > `FHD/1080p` > `HD/720p` > `SD`, with `60fps`/`RAW` bonus and `BACKUP` penalty) and your preferred region order (`US,CA,UK`).
 4. **Dedicated Team Channels**: Falls back to league/team channels (e.g. `NBA Teams: Boston Celtics`) when no national broadcast matches.
-5. **Custom Overrides (`aliases.json`)**: On first run, an editable `aliases.json` is created in Kodi's `addon_data/plugin.video.espn.iptv/` folder so you can map any custom IPTV channel naming convention to an ESPN broadcaster name.
+5. **Custom Overrides (`aliases.json`)**: On first run, an editable `aliases.json` is created in Kodi's `addon_data/plugin.video.espn.iptv/` folder so you can map any custom IPTV channel naming convention to a SportsDB broadcaster name.
 
 ---
 
@@ -42,15 +52,16 @@ All leagues are enabled by default and individually toggleable in add-on setting
    ```bash
    python3 scripts/build_zip.py
    ```
-2. In Kodi: **Add-ons → Install from zip file** → select `dist/plugin.video.espn.iptv-1.0.0.zip`.
-3. Open **ESPN Live Sports PVR → Configure**:
+2. In Kodi: **Add-ons → Install from zip file** → select `dist/plugin.video.espn.iptv-2.0.1.zip`.
+3. Open **SportsDB Live Sports PVR → Configure**:
+   - **TheSportsDB v2 API**: Enter your **TheSportsDB API Key (`X-API-KEY`)**.
    - **Source Playlist**: Choose **Remote URL** or **Local File** and point to your `.m3u` / `.m3u8` playlist.
    - **Leagues**: Toggle any leagues you want included.
    - **PVR & Integration**: Click **Refresh Channels & EPG Now**.
 
 ### Option A: Integrate with IPTV Manager (`service.iptv.manager`)
 1. Install `service.iptv.manager` in Kodi.
-2. Ensure **Enable IPTV Manager Integration** is turned on in ESPN Live Sports PVR settings.
+2. Ensure **Enable IPTV Manager Integration** is turned on in SportsDB Live Sports PVR settings.
 3. Open **IPTV Manager → Channels → Refresh channels and guide now**.
    IPTV Manager automatically queries `plugin://plugin.video.espn.iptv/iptv/channels` and `plugin://plugin.video.espn.iptv/iptv/epg` over its local TCP socket and merges the live sports channels into your PVR guide.
 
@@ -61,7 +72,7 @@ All leagues are enabled by default and individually toggleable in add-on setting
    - **XMLTV Path**: `epg.xml`
 
 ### Diagnostics
-Open **View Last Sync & Match Report** inside the add-on (or read `match_report.txt` in `addon_data`) to see every matched channel, match score, source IPTV channel, and any unmatched events with their ESPN broadcast names.
+Open **View Last Sync & Match Report** inside the add-on (or read `match_report.txt` in `addon_data`) to see every matched channel, match score, source IPTV channel, and any unmatched events with their SportsDB broadcast names.
 
 ---
 
@@ -74,5 +85,7 @@ python3 -m unittest discover -s tests -v
 
 Test against a real M3U file or URL directly from the terminal:
 ```bash
-python3 scripts/cli_sync.py --m3u-file /path/to/playlist.m3u8 --output-dir ./out
+python3 scripts/cli_sync.py --api-key YOUR_V2_KEY --m3u-file /path/to/playlist.m3u8 --output-dir ./out
+# or using environment variable:
+SPORTSDB_API_KEY=YOUR_V2_KEY python3 scripts/cli_sync.py --m3u-file /path/to/playlist.m3u8 --output-dir ./out
 ```

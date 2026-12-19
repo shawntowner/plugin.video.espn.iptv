@@ -1,5 +1,5 @@
 # Kodi Media Center language file
-# Addon Name: ESPN Live Sports PVR
+# Addon Name: SportsDB Live Sports PVR
 # Addon id: plugin.video.espn.iptv
 # Addon Provider: townhaus
 msgid ""
@@ -15,11 +15,23 @@ msgid "Source Playlist"
 msgstr ""
 
 msgctxt "#30101"
-msgid "Configure the M3U/M3U8 IPTV channel list to match against ESPN schedules."
+msgid "Configure your TheSportsDB v2 API key and the M3U/M3U8 IPTV channel list to match against schedules."
 msgstr ""
 
 msgctxt "#30102"
 msgid "M3U / M3U8 Source"
+msgstr ""
+
+msgctxt "#30103"
+msgid "TheSportsDB v2 API"
+msgstr ""
+
+msgctxt "#30104"
+msgid "TheSportsDB API Key (X-API-KEY)"
+msgstr ""
+
+msgctxt "#30105"
+msgid "Your paid TheSportsDB v2 API key sent in the X-API-KEY HTTP header."
 msgstr ""
 
 msgctxt "#30110"
@@ -355,7 +367,7 @@ msgid "Refresh Interval (minutes)"
 msgstr ""
 
 msgctxt "#30425"
-msgid "How often the background service refreshes ESPN schedules and M3U matches."
+msgid "How often the background service refreshes TheSportsDB schedules and M3U matches."
 msgstr ""
 
 msgctxt "#30426"

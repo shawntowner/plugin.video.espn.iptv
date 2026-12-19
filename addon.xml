@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <addon id="plugin.video.espn.iptv"
-       name="ESPN Live Sports PVR"
-       version="1.0.0"
+       name="SportsDB Live Sports PVR"
+       version="2.0.1"
        provider-name="townhaus">
     <requires>
         <import addon="xbmc.python" version="3.0.0"/>
@@ -13,8 +13,8 @@
     </extension>
     <extension point="xbmc.service" library="service.py"/>
     <extension point="xbmc.addon.metadata">
-        <summary lang="en_GB">Dynamic PVR Live TV channels for today's sporting events via ESPN API</summary>
-        <description lang="en_GB">Fetches today's sporting events from ESPN's API (plus MotoGP schedule), matches broadcasts and matchups against your IPTV M3U playlist, and generates live PVR channels and XMLTV EPG for PVR IPTV Simple Client and IPTV Manager.</description>
+        <summary lang="en_GB">Dynamic PVR Live TV channels for today's sporting events via TheSportsDB v2 API</summary>
+        <description lang="en_GB">Fetches today's sporting events, TV broadcast listings, and live scores from TheSportsDB v2 API, matches broadcasts and matchups against your IPTV M3U playlist, and generates live PVR channels and XMLTV EPG for PVR IPTV Simple Client and IPTV Manager.</description>
         <disclaimer lang="en_GB">This add-on does not host or provide any IPTV streams. You must supply your own M3U/M3U8 playlist.</disclaimer>
         <platform>all</platform>
         <license>MIT</license>

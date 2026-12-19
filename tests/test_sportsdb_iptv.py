@@ -1,4 +1,4 @@
-"""Comprehensive offline unit and integration tests for plugin.video.espn.iptv."""
+"""Comprehensive offline unit and integration tests for SportsDB Live Sports PVR."""
 
 import json
 import os
@@ -15,13 +15,6 @@ ADDON_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ADDON_ROOT not in sys.path:
     sys.path.insert(0, ADDON_ROOT)
 
-from resources.lib.espn_client import (
-    ScheduleClient,
-    parse_espn_golf_events,
-    parse_espn_motorsport_events,
-    parse_espn_team_events,
-    parse_motogp_sessions,
-)
 from resources.lib.generators import (
     build_iptv_manager_channels,
     build_iptv_manager_epg,
@@ -38,6 +31,12 @@ from resources.lib.m3u_parser import (
 )
 from resources.lib.matcher import EventMatcher
 from resources.lib.models import BroadcastInfo, SportEvent, SyncConfig
+from resources.lib.sportsdb_client import (
+    ScheduleClient,
+    parse_sportsdb_golf_events,
+    parse_sportsdb_motorsport_events,
+    parse_sportsdb_team_events,
+)
 from resources.lib.sync import run_sync
 
 SAMPLE_M3U = """#EXTM3U
@@ -89,7 +88,6 @@ http://iptv.example.com/live/sky_pl.m3u8
 class TestM3UParser(unittest.TestCase):
     def test_parse_filters_and_props(self) -> None:
         channels = parse_m3u_content(SAMPLE_M3U, exclude_groups=["VOD", "Movies"])
-        # VOD movie should be filtered out
         urls = [c.url for c in channels]
         self.assertNotIn("http://iptv.example.com/movie/12345.mp4", urls)
         self.assertEqual(len(channels), 19)
@@ -118,158 +116,121 @@ class TestM3UParser(unittest.TestCase):
         )
 
 
-class TestESPNAndMotoGPParsers(unittest.TestCase):
-    def test_team_sport_parser(self) -> None:
-        payload = {
-            "events": [
-                {
-                    "id": "401700111",
-                    "name": "Los Angeles Lakers at Boston Celtics",
-                    "shortName": "LAL @ BOS",
-                    "date": "2026-12-13T23:30Z",
-                    "competitions": [
-                        {
-                            "date": "2026-12-13T23:30Z",
-                            "venue": {
-                                "fullName": "TD Garden",
-                                "address": {"city": "Boston", "state": "MA"},
-                            },
-                            "status": {
-                                "type": {
-                                    "state": "in",
-                                    "shortDetail": "Q2 - 05:10",
-                                    "completed": False,
-                                }
-                            },
-                            "competitors": [
-                                {
-                                    "homeAway": "home",
-                                    "score": "54",
-                                    "team": {
-                                        "displayName": "Boston Celtics",
-                                        "shortDisplayName": "Celtics",
-                                        "abbreviation": "BOS",
-                                        "logo": "https://img/bos.png",
-                                    },
-                                },
-                                {
-                                    "homeAway": "away",
-                                    "score": "51",
-                                    "team": {
-                                        "displayName": "Los Angeles Lakers",
-                                        "shortDisplayName": "Lakers",
-                                        "abbreviation": "LAL",
-                                    },
-                                },
-                            ],
-                            "broadcasts": [{"market": "national", "names": ["ESPN"]}],
-                            "geoBroadcasts": [
-                                {
-                                    "type": {"shortName": "TV"},
-                                    "market": {"type": "National"},
-                                    "media": {"shortName": "ESPN"},
-                                }
-                            ],
-                        }
-                    ],
-                }
+class TestSportsDBV2Parsers(unittest.TestCase):
+    def test_team_sport_parser_with_tv_map(self) -> None:
+        raw_events = [
+            {
+                "idEvent": "2280111",
+                "strEvent": "Boston Celtics vs Los Angeles Lakers",
+                "strHomeTeam": "Boston Celtics",
+                "strAwayTeam": "Los Angeles Lakers",
+                "intHomeScore": "54",
+                "intAwayScore": "51",
+                "strStatus": "Q2",
+                "strProgress": "Q2 - 05:10",
+                "dateEvent": "2026-12-13",
+                "strTime": "23:30:00",
+                "strTimestamp": "2026-12-13T23:30:00+00:00",
+                "strVenue": "TD Garden",
+                "strCity": "Boston",
+                "strCountry": "United States",
+                "strHomeTeamBadge": "https://img/bos.png",
+            }
+        ]
+        tv_map = {
+            "2280111": [
+                {"idEvent": "2280111", "strChannel": "ESPN", "strCountry": "United States"},
+                {"idEvent": "2280111", "strChannel": "Sky Sports Main Event", "strCountry": "United Kingdom"},
             ]
         }
-        events = parse_espn_team_events(payload, LEAGUES_BY_KEY["nba"], [date(2026, 12, 13)])
+        events = parse_sportsdb_team_events(
+            raw_events,
+            LEAGUES_BY_KEY["nba"],
+            [date(2026, 12, 13)],
+            tv_by_event_id=tv_map,
+        )
         self.assertEqual(len(events), 1)
         ev = events[0]
-        self.assertEqual(ev.event_id, "nba_401700111")
+        self.assertEqual(ev.event_id, "nba_2280111")
         self.assertEqual(ev.status, "in_progress")
         self.assertEqual(ev.home_team, "Boston Celtics")
         self.assertEqual(ev.away_team, "Los Angeles Lakers")
-        self.assertEqual(ev.broadcast_names, ["ESPN"])
+        self.assertEqual(ev.short_name, "Lakers @ Celtics")
+        self.assertIn("ESPN", ev.broadcast_names)
+        self.assertIn("Sky Sports Main Event", ev.broadcast_names)
         self.assertIn("TD Garden", ev.venue)
+        self.assertEqual(ev.logo_url, "https://img/bos.png")
 
-    def test_golf_parser(self) -> None:
-        payload = {
-            "events": [
-                {
-                    "id": "401800001",
-                    "name": "Hero World Challenge",
-                    "shortName": "Hero World",
-                    "date": "2026-12-10T12:00Z",
-                    "endDate": "2026-12-13T23:59Z",
-                    "courses": [{"name": "Albany Golf Course"}],
-                    "competitions": [
-                        {
-                            "status": {"period": 4, "type": {"state": "in", "detail": "Round 4"}},
-                            "broadcasts": [{"market": "national", "names": ["Golf Channel", "NBC"]}],
-                        }
-                    ],
-                }
-            ]
-        }
-        events = parse_espn_golf_events(payload, LEAGUES_BY_KEY["pga"], [date(2026, 12, 13)])
+    def test_golf_parser_multiday_round(self) -> None:
+        raw_events = [
+            {
+                "idEvent": "2280501",
+                "strEvent": "Hero World Challenge",
+                "dateEvent": "2026-12-10",
+                "dateEventEnd": "2026-12-13",
+                "strTime": "12:00:00",
+                "strStatus": "In Progress",
+                "strVenue": "Albany Golf Course",
+                "strTVStation": "Golf Channel, NBC",
+            }
+        ]
+        events = parse_sportsdb_golf_events(
+            raw_events, LEAGUES_BY_KEY["pga"], [date(2026, 12, 13)]
+        )
         self.assertEqual(len(events), 1)
         self.assertIn("Round 4", events[0].name)
         self.assertIn("Golf Channel", events[0].broadcast_names)
+        self.assertIn("NBC", events[0].broadcast_names)
 
-    def test_motorsport_f1_sessions_parser(self) -> None:
-        payload = {
-            "events": [
-                {
-                    "id": "600041",
-                    "name": "Abu Dhabi Grand Prix",
-                    "shortName": "Abu Dhabi GP",
-                    "circuit": {"fullName": "Yas Marina Circuit"},
-                    "competitions": [
-                        {
-                            "id": "600041_q",
-                            "date": "2026-12-12T14:00Z",
-                            "type": {"text": "Qualifying", "abbreviation": "Qual"},
-                            "status": {"type": {"state": "post", "completed": True}},
-                            "broadcasts": [{"market": "national", "names": ["ESPN2"]}],
-                        },
-                        {
-                            "id": "600041_r",
-                            "date": "2026-12-13T13:00Z",
-                            "type": {"text": "Race", "abbreviation": "Race"},
-                            "status": {"type": {"state": "pre"}},
-                            "broadcasts": [{"market": "national", "names": ["ESPN"]}],
-                        },
-                    ],
-                }
-            ]
-        }
-        events = parse_espn_motorsport_events(payload, LEAGUES_BY_KEY["f1"], [date(2026, 12, 13)])
-        self.assertEqual(len(events), 1)
-        self.assertEqual(events[0].session_name, "Race")
-        self.assertIn("ESPN", events[0].broadcast_names)
-
-    def test_motogp_pulselive_parser(self) -> None:
-        gp_obj = {
-            "id": "ev-valencia",
-            "name": "Valencia Grand Prix",
-            "short_name": "Valencia GP",
-            "circuit": {"name": "Circuit Ricardo Tormo"},
-        }
-        sessions = [
+    def test_motorsport_f1_and_motogp_parsers(self) -> None:
+        f1_events = [
             {
-                "id": "sess-moto3",
-                "type": "RAC",
-                "date": "2026-12-13T10:00:00Z",
-                "category": {"name": "Moto3"},
-                "status": "NOT_STARTED",
+                "idEvent": "600041",
+                "strEvent": "Abu Dhabi Grand Prix Qualifying",
+                "dateEvent": "2026-12-12",
+                "strTime": "14:00:00",
+                "strVenue": "Yas Marina Circuit",
+                "strStatus": "FT",
+                "strTV": "ESPN2",
             },
             {
-                "id": "sess-motogp",
-                "type": "RAC",
-                "date": "2026-12-13T13:00:00Z",
-                "category": {"name": "MotoGP"},
-                "status": "NOT_STARTED",
+                "idEvent": "600042",
+                "strEvent": "Abu Dhabi Grand Prix",
+                "dateEvent": "2026-12-13",
+                "strTime": "13:00:00",
+                "strVenue": "Yas Marina Circuit",
+                "strStatus": "Not Started",
+                "strTV": "ESPN",
             },
         ]
-        events = parse_motogp_sessions(
-            gp_obj, sessions, LEAGUES_BY_KEY["motogp"], [date(2026, 12, 13)]
+        parsed_f1 = parse_sportsdb_motorsport_events(
+            f1_events, LEAGUES_BY_KEY["f1"], [date(2026, 12, 13)]
         )
-        self.assertEqual(len(events), 1)
-        self.assertIn("Grand Prix Race", events[0].name)
-        self.assertIn("TNT Sports 2", events[0].broadcast_names)
+        self.assertEqual(len(parsed_f1), 1)
+        self.assertEqual(parsed_f1[0].session_name, "Race")
+        self.assertIn("ESPN", parsed_f1[0].broadcast_names)
+
+        motogp_events = [
+            {
+                "idEvent": "700010",
+                "strEvent": "Valencia Grand Prix Sprint",
+                "dateEvent": "2026-12-13",
+                "strTime": "13:00:00",
+                "strVenue": "Circuit Ricardo Tormo",
+                "strStatus": "NS",
+            }
+        ]
+        parsed_gp = parse_sportsdb_motorsport_events(
+            motogp_events, LEAGUES_BY_KEY["motogp"], [date(2026, 12, 13)]
+        )
+        self.assertEqual(len(parsed_gp), 1)
+        self.assertEqual(parsed_gp[0].session_name, "Sprint Race")
+        self.assertIn("TNT Sports 2", parsed_gp[0].broadcast_names)
+
+    def test_missing_api_key_raises(self) -> None:
+        client = ScheduleClient(api_key="")
+        with self.assertRaises(ValueError):
+            client.fetch_all(["nba"], [date(2026, 12, 13)])
 
 
 class TestEventMatcher(unittest.TestCase):
@@ -288,7 +249,7 @@ class TestEventMatcher(unittest.TestCase):
             league_name="NFL",
             sport="football",
             name="Dallas Cowboys at Philadelphia Eagles",
-            short_name="DAL @ PHI",
+            short_name="Cowboys @ Eagles",
             start_utc=self.now,
             end_utc=self.now.replace(hour=21),
             broadcasts=[BroadcastInfo("FOX")],
@@ -307,10 +268,10 @@ class TestEventMatcher(unittest.TestCase):
             league_name="NHL",
             sport="hockey",
             name="New York Rangers at Toronto Maple Leafs",
-            short_name="NYR @ TOR",
+            short_name="Rangers @ Maple Leafs",
             start_utc=self.now,
             end_utc=self.now.replace(hour=21),
-            broadcasts=[BroadcastInfo("ESPN")],
+            broadcasts=[BroadcastInfo("ESPN USA")],
         )
         ranked_espn = matcher.match_event(espn_ev)
         self.assertEqual(ranked_espn[0][1].url, "http://iptv.example.com/live/espn_fhd.m3u8")
@@ -324,11 +285,11 @@ class TestEventMatcher(unittest.TestCase):
             league_key="epl",
             league_name="EPL",
             sport="soccer",
-            name="Arsenal at Liverpool",
-            short_name="ARS @ LIV",
+            name="Liverpool vs Arsenal",
+            short_name="Liverpool vs Arsenal",
             start_utc=self.now,
             end_utc=self.now.replace(hour=20),
-            broadcasts=[BroadcastInfo("USA")],
+            broadcasts=[BroadcastInfo("USA Network")],
         )
         ranked_usa = matcher.match_event(usa_ev)
         self.assertEqual(len(ranked_usa), 1)
@@ -341,7 +302,7 @@ class TestEventMatcher(unittest.TestCase):
             league_name="NBA",
             sport="basketball",
             name="Miami Heat at Denver Nuggets",
-            short_name="MIA @ DEN",
+            short_name="Heat @ Nuggets",
             start_utc=self.now,
             end_utc=self.now.replace(hour=21),
             broadcasts=[BroadcastInfo("TNT")],
@@ -363,7 +324,7 @@ class TestEventMatcher(unittest.TestCase):
             league_name="NBA",
             sport="basketball",
             name="Los Angeles Lakers at Boston Celtics",
-            short_name="LAL @ BOS",
+            short_name="Lakers @ Celtics",
             start_utc=self.now,
             end_utc=self.now.replace(hour=21),
             home_team="Boston Celtics",
@@ -375,7 +336,6 @@ class TestEventMatcher(unittest.TestCase):
         matched, unmatched = matcher.match_all([lakers_ev], now_utc=self.now)
         self.assertEqual(len(unmatched), 0)
         self.assertEqual(len(matched), 2)
-        # Direct matchup channel is feed 1; ESPN FHD is feed 2
         self.assertEqual(matched[0].iptv_channel.url, "http://iptv.example.com/live/nba_04.m3u8")
         self.assertEqual(matched[1].iptv_channel.url, "http://iptv.example.com/live/espn_fhd.m3u8")
 
@@ -386,7 +346,7 @@ class TestEventMatcher(unittest.TestCase):
             league_name="NBA",
             sport="basketball",
             name="Golden State Warriors at Sacramento Kings",
-            short_name="GSW @ SAC",
+            short_name="Warriors @ Kings",
             start_utc=self.now,
             end_utc=self.now.replace(hour=21),
             home_team="Sacramento Kings",
@@ -411,8 +371,8 @@ class TestEventMatcher(unittest.TestCase):
             league_key="nwsl",
             league_name="NWSL",
             sport="soccer",
-            name="Portland Thorns at Gotham FC",
-            short_name="POR @ GFC",
+            name="Gotham FC vs Portland Thorns",
+            short_name="Gotham vs Portland Thorns",
             start_utc=self.now,
             end_utc=self.now.replace(hour=20),
             broadcasts=[BroadcastInfo("My Custom Net")],
@@ -444,6 +404,7 @@ class TestGeneratorsAndIPTVManagerSocket(unittest.TestCase):
         )
         matched, _ = matcher.match_all([ev], now_utc=now)
         self.assertEqual(len(matched), 1)
+        self.assertEqual(matched[0].channel_id, "sportsdb.iptv.f1_race")
 
         m3u_text = build_m3u8(matched, epg_url="/tmp/epg.xml", stream_mode=0)
         self.assertIn("#EXTM3U", m3u_text)
@@ -452,13 +413,12 @@ class TestGeneratorsAndIPTVManagerSocket(unittest.TestCase):
         self.assertIn("http://iptv.example.com/live/espn_fhd.m3u8", m3u_text)
 
         xml_text = build_xmltv(matched, now_utc=now)
+        self.assertIn("SportsDB Live Sports PVR", xml_text)
         root = ET.fromstring(xml_text)
         self.assertEqual(root.tag, "tv")
         self.assertEqual(len(root.findall("channel")), 1)
-        # Pre-game + Live + Post-game
         self.assertEqual(len(root.findall("programme")), 3)
 
-        # Test real localhost TCP socket transfer to a mock IPTV Manager listener
         ch_payload = build_iptv_manager_channels(matched, stream_mode=0)
         epg_payload = build_iptv_manager_epg(matched, now_utc=now)
 
@@ -497,83 +457,120 @@ class TestGeneratorsAndIPTVManagerSocket(unittest.TestCase):
 
 
 class TestEndToEndSyncAndAddonRouter(unittest.TestCase):
-    def test_full_sync_pipeline(self) -> None:
+    def test_full_sync_pipeline_with_v2_header_and_dynamic_league(self) -> None:
         now = datetime(2026, 12, 13, 18, 0, tzinfo=timezone.utc)
+        seen_headers = []
 
-        def fake_http_json(url: str):
-            if "basketball/nba" in url:
+        def fake_http_json(url: str, headers: dict):
+            seen_headers.append((url, dict(headers)))
+            self.assertEqual(headers.get("X-API-KEY"), "test-v2-secret")
+
+            if url.endswith("/all/leagues"):
                 return {
-                    "events": [
+                    "all": [
                         {
-                            "id": "999",
-                            "name": "Los Angeles Lakers at Boston Celtics",
-                            "shortName": "LAL @ BOS",
-                            "date": "2026-12-13T20:00Z",
-                            "competitions": [
-                                {
-                                    "date": "2026-12-13T20:00Z",
-                                    "status": {"type": {"state": "pre", "detail": "8:00 PM UTC"}},
-                                    "competitors": [
-                                        {
-                                            "homeAway": "home",
-                                            "team": {
-                                                "displayName": "Boston Celtics",
-                                                "shortDisplayName": "Celtics",
-                                                "abbreviation": "BOS",
-                                            },
-                                        },
-                                        {
-                                            "homeAway": "away",
-                                            "team": {
-                                                "displayName": "Los Angeles Lakers",
-                                                "shortDisplayName": "Lakers",
-                                                "abbreviation": "LAL",
-                                            },
-                                        },
-                                    ],
-                                    "broadcasts": [{"market": "national", "names": ["ESPN"]}],
-                                }
-                            ],
+                            "idLeague": "5999",
+                            "strLeague": "NCAA Division I Basketball Women",
+                            "strSport": "Basketball",
                         }
                     ]
                 }
-            if "motogp.pulselive.com/motogp/v1/results/seasons" in url:
-                return [{"id": "s-2026", "year": 2026, "current": True}]
-            if "motogp.pulselive.com/motogp/v1/results/events" in url:
-                return [
-                    {
-                        "id": "gp-1",
-                        "name": "Valencia Grand Prix",
-                        "short_name": "Valencia GP",
-                        "date_start": "2026-12-11T00:00:00Z",
-                        "date_end": "2026-12-13T23:59:59Z",
-                        "circuit": {"name": "Ricardo Tormo"},
-                    }
-                ]
-            if "motogp.pulselive.com/motogp/v1/results/categories" in url:
-                return [{"id": "cat-gp", "name": "MotoGP"}]
-            if "motogp.pulselive.com/motogp/v1/results/sessions" in url:
-                return [
-                    {
-                        "id": "race-1",
-                        "type": "RAC",
-                        "date": "2026-12-13T19:00:00Z",
-                        "category": {"name": "MotoGP"},
-                        "status": "NOT_STARTED",
-                    }
-                ]
-            if "football/nfl" in url:
+            if "/filter/tv/day/2026-12-13" in url:
+                return {
+                    "filter": [
+                        {
+                            "idEvent": "999",
+                            "strChannel": "ESPN",
+                            "strCountry": "United States",
+                        },
+                        {
+                            "idEvent": "888",
+                            "strChannel": "ESPN2",
+                            "strCountry": "United States",
+                        },
+                    ]
+                }
+            if url.endswith("/livescore/all"):
+                return {
+                    "livescore": [
+                        {
+                            "idEvent": "999",
+                            "strStatus": "Q2",
+                            "strProgress": "Q2 04:12",
+                            "intHomeScore": "48",
+                            "intAwayScore": "45",
+                        }
+                    ]
+                }
+            # NBA (4387)
+            if "/schedule/next/league/4387" in url:
+                return {
+                    "schedule": [
+                        {
+                            "idEvent": "999",
+                            "strEvent": "Boston Celtics vs Los Angeles Lakers",
+                            "strHomeTeam": "Boston Celtics",
+                            "strAwayTeam": "Los Angeles Lakers",
+                            "dateEvent": "2026-12-13",
+                            "strTime": "20:00:00",
+                            "strStatus": "Not Started",
+                        }
+                    ]
+                }
+            if "/schedule/previous/league/4387" in url:
+                return {"schedule": []}
+            # MotoGP (4407)
+            if "/schedule/next/league/4407" in url:
+                return {
+                    "events": [
+                        {
+                            "idEvent": "race-1",
+                            "strEvent": "Valencia Grand Prix",
+                            "dateEvent": "2026-12-13",
+                            "strTime": "19:00:00",
+                            "strVenue": "Circuit Ricardo Tormo",
+                            "strStatus": "NS",
+                        }
+                    ]
+                }
+            if "/schedule/previous/league/4407" in url:
+                return {"events": []}
+            # Dynamic NCAAW (5999)
+            if "/schedule/next/league/5999" in url:
+                return {
+                    "schedule": [
+                        {
+                            "idEvent": "888",
+                            "strEvent": "UConn Huskies vs South Carolina Gamecocks",
+                            "strHomeTeam": "UConn Huskies",
+                            "strAwayTeam": "South Carolina Gamecocks",
+                            "dateEvent": "2026-12-13",
+                            "strTime": "21:00:00",
+                            "strStatus": "NS",
+                        }
+                    ]
+                }
+            if "/schedule/previous/league/5999" in url:
+                return {"schedule": []}
+            # NFL (4391) simulated failure on both next and previous
+            if "/league/4391" in url:
                 raise OSError("Simulated transient API error")
-            return {"events": []}
+            return {"schedule": []}
 
         with tempfile.TemporaryDirectory() as tmpdir:
             cfg = SyncConfig(
-                enabled_leagues=["nba", "motogp", "nfl"],
+                sportsdb_api_key="test-v2-secret",
+                enabled_leagues=["nba", "motogp", "ncaaw", "nfl"],
                 output_dir=tmpdir,
                 addon_data_dir=tmpdir,
                 channel_start_number=900,
             )
-            client = ScheduleClient(http_get_json=fake_http_json, max_workers=3)
+            client = ScheduleClient(
+                api_key="test-v2-secret",
+                http_get_json=fake_http_json,
+                max_workers=3,
+                preferred_regions=cfg.preferred_regions,
+            )
             result = run_sync(
                 cfg,
                 schedule_client=client,
@@ -581,13 +578,24 @@ class TestEndToEndSyncAndAddonRouter(unittest.TestCase):
                 now_utc=now,
             )
 
-            self.assertEqual(len(result.matched_channels), 2)
+            self.assertGreater(len(seen_headers), 0)
+            self.assertEqual(len(result.matched_channels), 3)
             self.assertIn("nfl", result.league_errors)
             self.assertTrue(os.path.isfile(os.path.join(tmpdir, "channels.m3u8")))
             self.assertTrue(os.path.isfile(os.path.join(tmpdir, "epg.xml")))
             self.assertTrue(os.path.isfile(os.path.join(tmpdir, "iptv_manager_cache.json")))
             self.assertTrue(os.path.isfile(os.path.join(tmpdir, "match_report.txt")))
             self.assertTrue(os.path.isfile(os.path.join(tmpdir, "aliases.json")))
+
+            # Verify live score overlay upgraded NBA game to in_progress with live score
+            nba_ch = [c for c in result.matched_channels if c.event.league_key == "nba"][0]
+            self.assertEqual(nba_ch.event.status, "in_progress")
+            self.assertEqual(nba_ch.event.home_score, "48")
+            self.assertEqual(nba_ch.event.away_score, "45")
+
+            # Verify NCAAW dynamically resolved league ID 5999 and matched ESPN2
+            ncaaw_ch = [c for c in result.matched_channels if c.event.league_key == "ncaaw"][0]
+            self.assertEqual(ncaaw_ch.iptv_channel.url, "http://iptv.example.com/live/espn2.m3u8")
 
             # Verify MotoGP matched US FS1 when US is the top preferred region
             motogp_ch = [c for c in result.matched_channels if c.event.league_key == "motogp"][0]
@@ -597,14 +605,21 @@ class TestEndToEndSyncAndAddonRouter(unittest.TestCase):
 
             # Verify MotoGP prefers UK TNT Sports 2 when UK is the top preferred region
             cfg_uk = SyncConfig(
+                sportsdb_api_key="test-v2-secret",
                 enabled_leagues=["motogp"],
                 preferred_regions=["UK", "US"],
                 output_dir=tmpdir,
                 addon_data_dir=tmpdir,
             )
+            client_uk = ScheduleClient(
+                api_key="test-v2-secret",
+                http_get_json=fake_http_json,
+                max_workers=2,
+                preferred_regions=cfg_uk.preferred_regions,
+            )
             result_uk = run_sync(
                 cfg_uk,
-                schedule_client=client,
+                schedule_client=client_uk,
                 m3u_text_override=SAMPLE_M3U,
                 now_utc=now,
             )
@@ -621,9 +636,9 @@ class TestEndToEndSyncAndAddonRouter(unittest.TestCase):
                 "channels": {"version": 1, "streams": []},
                 "epg": {"version": 1, "epg": {}},
                 "stream_map": {
-                    "espn.iptv.nba_1": {
+                    "sportsdb.iptv.nba_1": {
                         "url": "http://iptv.example.com/live/espn_fhd.m3u8",
-                        "name": "NBA: LAL @ BOS (ESPN)",
+                        "name": "NBA: Lakers @ Celtics (ESPN)",
                         "logo": "https://img/bos.png",
                         "kodi_props": {"inputstream": "inputstream.adaptive"},
                         "vlc_opts": {"http-user-agent": "TestUA"},
@@ -661,8 +676,8 @@ class TestEndToEndSyncAndAddonRouter(unittest.TestCase):
                 def getSettingInt(self, k):
                     return 1 if k == "max_feeds_per_event" else 0
 
-                def getSettingString(self, _k):
-                    return ""
+                def getSettingString(self, k):
+                    return "test-key" if k == "sportsdb_api_key" else ""
 
             fake_xbmc = types.ModuleType("xbmc")
             fake_xbmc.LOGINFO = 1
@@ -703,7 +718,7 @@ class TestEndToEndSyncAndAddonRouter(unittest.TestCase):
                 import addon as addon_mod
 
                 addon_mod.router(
-                    ["plugin://plugin.video.espn.iptv/play", "7", "?channel_id=espn.iptv.nba_1"]
+                    ["plugin://plugin.video.espn.iptv/play", "7", "?channel_id=sportsdb.iptv.nba_1"]
                 )
                 self.assertTrue(resolved["ok"])
                 self.assertEqual(resolved["handle"], 7)

@@ -1,4 +1,4 @@
-"""End-to-end sync orchestrator tying M3U parsing, ESPN schedules, matching, and PVR output."""
+"""End-to-end sync orchestrator tying M3U parsing, TheSportsDB v2 schedules, matching, and PVR output."""
 
 import json
 import os
@@ -6,7 +6,7 @@ import time
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable, Dict, List, Optional
 
-from .espn_client import ScheduleClient
+from .sportsdb_client import ScheduleClient
 from .generators import (
     ADDON_ID,
     atomic_write_text,
@@ -86,10 +86,13 @@ def run_sync(
         exclude_groups=config.m3u_exclude_groups,
     )
 
-    # 2. Fetch today's (and lookahead) events from ESPN & MotoGP APIs
+    # 2. Fetch today's (and lookahead) events from TheSportsDB v2 API
     leagues = config.enabled_leagues or list(DEFAULT_LEAGUE_KEYS)
     target_dates = resolve_target_dates(config.lookahead_days, now_utc=now_utc)
-    client = schedule_client or ScheduleClient()
+    client = schedule_client or ScheduleClient(
+        api_key=config.sportsdb_api_key,
+        preferred_regions=config.preferred_regions,
+    )
     events, league_errors = client.fetch_all(leagues, target_dates)
 
     # 3. Match events against IPTV channels
@@ -169,7 +172,7 @@ def load_iptv_cache(
         except (OSError, ValueError):
             pass
 
-    if refresh_if_stale and is_source_configured(config):
+    if refresh_if_stale and is_source_configured(config) and is_api_key_configured(config):
         run_sync(config)
         if os.path.isfile(cache_path):
             with open(cache_path, "r", encoding="utf-8") as f:
@@ -187,3 +190,8 @@ def is_source_configured(config: SyncConfig) -> bool:
     if config.m3u_source_type == 1:
         return bool((config.m3u_file or "").strip())
     return bool((config.m3u_url or "").strip())
+
+
+def is_api_key_configured(config: SyncConfig) -> bool:
+    """Return True if a TheSportsDB v2 API key has been configured."""
+    return bool((config.sportsdb_api_key or "").strip())
