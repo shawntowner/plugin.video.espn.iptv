@@ -5,6 +5,7 @@ import time
 import xbmc
 
 from resources.lib.kodi_bridge import (
+    auto_configure_iptvsimple,
     get_addon,
     load_config_from_kodi,
     log,
@@ -42,6 +43,7 @@ def _run_background_sync(notify_user: bool = True) -> None:
         log(msg)
         if notify_user and config.notify_on_refresh:
             notify(msg)
+        auto_configure_iptvsimple(config)
     except Exception as exc:
         log_error(f"Background sync failed: {exc}")
 

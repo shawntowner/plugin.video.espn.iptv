@@ -129,6 +129,7 @@ class SyncConfig:
     stream_mode: int = 0  # 0=Direct URL, 1=plugin:// proxy
 
     iptv_manager_enabled: bool = True
+    iptvsimple_auto_config: bool = True
     output_dir: str = ""
     addon_data_dir: str = ""
     notify_on_refresh: bool = True

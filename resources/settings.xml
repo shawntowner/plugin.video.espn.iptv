@@ -327,15 +327,10 @@
                 </setting>
             </group>
             <group id="output" label="30403">
-                <setting id="output_dir" type="string" label="30420" help="30421">
+                <setting id="iptvsimple_auto_config" type="boolean" label="30436" help="30437">
                     <level>0</level>
-                    <default/>
-                    <constraints>
-                        <allowempty>true</allowempty>
-                    </constraints>
-                    <control type="button" format="path">
-                        <heading>30420</heading>
-                    </control>
+                    <default>true</default>
+                    <control type="toggle"/>
                 </setting>
                 <setting id="auto_refresh_enabled" type="boolean" label="30422" help="30423">
                     <level>0</level>

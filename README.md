@@ -71,7 +71,7 @@ Kodi will offer the update automatically.
    ```bash
    python3 scripts/build_zip.py
    ```
-2. In Kodi: **Add-ons → Install from zip file** → select `dist/plugin.video.espn.iptv-2.0.1.zip`.
+2. In Kodi: **Add-ons → Install from zip file** → select `dist/plugin.video.espn.iptv-2.0.2.zip`.
 3. Open **SportsDB Live Sports PVR → Configure**:
    - **TheSportsDB v2 API**: Enter your **TheSportsDB API Key (`X-API-KEY`)**.
    - **Source Playlist**: Choose **Remote URL** or **Local File** and point to your `.m3u` / `.m3u8` playlist.
@@ -86,9 +86,10 @@ Kodi will offer the update automatically.
 
 ### Option B: Direct PVR IPTV Simple Client (`pvr.iptvsimple`)
 1. Run **Refresh Channels & EPG Now** (the background service also refreshes automatically every 60 minutes).
-2. Click **Configure PVR IPTV Simple Client** in add-on settings — or add a new instance in `pvr.iptvsimple` pointing to the generated local files (default location: `special://profile/addon_data/plugin.video.espn.iptv/`):
+2. The add-on **automatically points PVR IPTV Simple Client** at the generated files (disable via **Auto-configure PVR IPTV Simple Client** in settings if unwanted). Files are always written to `special://profile/addon_data/plugin.video.espn.iptv/`:
    - **M3U Play List Path**: `channels.m3u8`
    - **XMLTV Path**: `epg.xml`
+3. If you prefer manual setup, click **Configure PVR IPTV Simple Client** in the add-on or enter the two paths above in `pvr.iptvsimple` → Configure. Restart Kodi if channels don't appear.
 
 ### Diagnostics
 Open **View Last Sync & Match Report** inside the add-on (or read `match_report.txt` in `addon_data`) to see every matched channel, match score, source IPTV channel, and any unmatched events with their SportsDB broadcast names.

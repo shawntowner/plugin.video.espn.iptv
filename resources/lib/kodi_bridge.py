@@ -1,6 +1,8 @@
 """Kodi API bridge for settings, logging, notifications, and PVR IPTV Simple Client setup."""
 
+import json
 import os
+import shutil
 import urllib.parse
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -14,6 +16,8 @@ from .models import SyncConfig
 from .sync import EPG_OUT_FILENAME, M3U_OUT_FILENAME, resolve_output_dir
 
 ADDON_ID = "plugin.video.espn.iptv"
+IPTV_SIMPLE_ID = "pvr.iptvsimple"
+IPTV_SIMPLE_MARKER = "iptvsimple_config.json"
 
 
 def get_addon() -> xbmcaddon.Addon:
@@ -55,7 +59,6 @@ def load_config_from_kodi(addon: Optional[xbmcaddon.Addon] = None) -> SyncConfig
             enabled_leagues.append(league.key)
 
     raw_m3u_file = ad.getSettingString("m3u_file")
-    raw_output_dir = ad.getSettingString("output_dir")
 
     return SyncConfig(
         sportsdb_api_key=ad.getSettingString("sportsdb_api_key").strip(),
@@ -78,8 +81,11 @@ def load_config_from_kodi(addon: Optional[xbmcaddon.Addon] = None) -> SyncConfig
         channel_name_format=ad.getSettingInt("channel_name_format"),
         stream_mode=ad.getSettingInt("stream_mode"),
         iptv_manager_enabled=ad.getSettingBool("iptv_enabled"),
-        output_dir=translate_path(raw_output_dir).strip() if raw_output_dir else "",
+        # Output always goes to the add-on data folder so PVR IPTV Simple Client
+        # can be pointed at a fixed, known location automatically.
+        output_dir="",
         addon_data_dir=addon_data,
+        iptvsimple_auto_config=ad.getSettingBool("iptvsimple_auto_config"),
         notify_on_refresh=ad.getSettingBool("notify_on_refresh"),
     )
 
@@ -109,46 +115,125 @@ def build_playable_list_item(stream_entry: Dict[str, Any]) -> xbmcgui.ListItem:
     return item
 
 
-def configure_pvr_iptv_simple(config: SyncConfig) -> Tuple[bool, str]:
-    """Configure pvr.iptvsimple directly to consume channels.m3u8 and epg.xml."""
+def _iptvsimple_paths(config: SyncConfig) -> Tuple[str, str]:
     out_dir = resolve_output_dir(config)
-    m3u_path = os.path.join(out_dir, M3U_OUT_FILENAME)
-    epg_path = os.path.join(out_dir, EPG_OUT_FILENAME)
+    return (
+        os.path.join(out_dir, M3U_OUT_FILENAME),
+        os.path.join(out_dir, EPG_OUT_FILENAME),
+    )
 
-    if not xbmc.getCondVisibility("System.HasAddon(pvr.iptvsimple)"):
-        return (
-            False,
+
+def _read_iptvsimple_marker(config: SyncConfig) -> Dict[str, str]:
+    path = os.path.join(config.addon_data_dir, IPTV_SIMPLE_MARKER)
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict):
+            return {str(k): str(v) for k, v in data.items()}
+    except (OSError, ValueError):
+        pass
+    return {}
+
+
+def _write_iptvsimple_marker(config: SyncConfig, m3u_path: str, epg_path: str) -> None:
+    try:
+        path = os.path.join(config.addon_data_dir, IPTV_SIMPLE_MARKER)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"m3u_path": m3u_path, "epg_path": epg_path}, f)
+    except OSError:
+        pass
+
+
+def _apply_iptvsimple_settings(m3u_path: str, epg_path: str) -> bool:
+    """Write M3U/EPG paths into pvr.iptvsimple, covering multi-instance setups."""
+    pvr = xbmcaddon.Addon(IPTV_SIMPLE_ID)
+    pvr.setSetting("m3uPathType", "0")  # Local path
+    pvr.setSetting("m3uPath", m3u_path)
+    pvr.setSetting("epgPathType", "0")  # Local path
+    pvr.setSetting("epgPath", epg_path)
+    pvr.setSetting("m3uCache", "false")
+    pvr.setSetting("epgCache", "false")
+
+    # Kodi 20+ multi-instance keeps per-instance XML files alongside settings.xml;
+    # mirror the default instance onto them so no manual instance setup is needed.
+    profile = translate_path(pvr.getAddonInfo("profile"))
+    settings_xml = os.path.join(profile, "settings.xml")
+    if os.path.isfile(settings_xml):
+        for name in os.listdir(profile):
+            if name.endswith(".xml") and name != "settings.xml":
+                try:
+                    shutil.copyfile(settings_xml, os.path.join(profile, name))
+                except OSError:
+                    pass
+
+    return pvr.getSetting("m3uPath") == m3u_path and pvr.getSetting("epgPath") == epg_path
+
+
+def ensure_iptvsimple_configured(
+    config: SyncConfig, force: bool = False
+) -> Tuple[bool, bool, str]:
+    """Point PVR IPTV Simple Client at the generated channels.m3u8/epg.xml.
+
+    Returns (ok, changed, message). Idempotent: the output location is fixed, so
+    once configured, later calls are no-ops unless force=True.
+    """
+    m3u_path, epg_path = _iptvsimple_paths(config)
+    if not xbmc.getCondVisibility(f"System.HasAddon({IPTV_SIMPLE_ID})"):
+        return False, False, (
             "PVR IPTV Simple Client (pvr.iptvsimple) is not installed.\n\n"
-            "Install it from the official Kodi PVR repository, then point it to:\n"
-            f"  M3U:   {m3u_path}\n"
-            f"  XMLTV: {epg_path}",
+            "Install it from the official Kodi PVR repository, then run this action again.\n\n"
+            f"M3U:   {m3u_path}\nXMLTV: {epg_path}"
         )
+
+    marker = _read_iptvsimple_marker(config)
+    if (
+        not force
+        and marker.get("m3u_path") == m3u_path
+        and marker.get("epg_path") == epg_path
+    ):
+        return True, False, "already configured"
 
     try:
-        pvr = xbmcaddon.Addon("pvr.iptvsimple")
-        # Legacy single-instance settings (Kodi 19) or default instance settings (Kodi 20+)
-        pvr.setSetting("m3uPathType", "0")  # Local path
-        pvr.setSetting("m3uPath", m3u_path)
-        pvr.setSetting("epgPathType", "0")  # Local path
-        pvr.setSetting("epgPath", epg_path)
-        pvr.setSetting("epgCache", "false")
-        pvr.setSetting("m3uCache", "false")
-        return (
-            True,
-            "PVR IPTV Simple Client has been configured!\n\n"
-            f"M3U Playlist:\n{m3u_path}\n\n"
-            f"XMLTV EPG:\n{epg_path}\n\n"
-            "Note: On Kodi 20+ (Nexus/Omega/Piers) with multi-instance PVR IPTV Simple Client, "
-            "you can also add a dedicated instance pointing to the two local paths above.",
-        )
-    except Exception as exc:
-        log_error(f"Failed to configure pvr.iptvsimple automatically: {exc}")
-        return (
-            False,
-            "Could not write pvr.iptvsimple settings directly (common on Kodi 20+ multi-instance PVR).\n\n"
-            "Open PVR IPTV Simple Client -> Configure -> Add-on settings -> Add instance, and set:\n"
-            f"  Location: Local path\n"
+        ok = _apply_iptvsimple_settings(m3u_path, epg_path)
+    except Exception as exc:  # Kodi API behaviour varies by version
+        log_error(f"Failed to configure {IPTV_SIMPLE_ID}: {exc}")
+        ok = False
+
+    if not ok:
+        return False, False, (
+            "Could not write PVR IPTV Simple Client settings automatically.\n\n"
+            "Open PVR IPTV Simple Client -> Configure and set:\n"
+            "  Location: Local path\n"
             f"  M3U Play List Path: {m3u_path}\n"
-            f"  EPG Location: Local path\n"
-            f"  XMLTV Path: {epg_path}",
+            "  EPG Location: Local path\n"
+            f"  XMLTV Path: {epg_path}"
         )
+
+    _write_iptvsimple_marker(config, m3u_path, epg_path)
+    return True, True, (
+        "PVR IPTV Simple Client is now pointed at the generated sports channels:\n\n"
+        f"M3U:   {m3u_path}\n"
+        f"XMLTV: {epg_path}\n\n"
+        "Enable Live TV in Kodi settings (or restart Kodi) to load the channels."
+    )
+
+
+def configure_pvr_iptv_simple(config: SyncConfig) -> Tuple[bool, bool, str]:
+    """Manual 'Configure PVR IPTV Simple Client' action: always reapply."""
+    return ensure_iptvsimple_configured(config, force=True)
+
+
+def auto_configure_iptvsimple(config: SyncConfig, notify_on_change: bool = False) -> None:
+    """Post-sync hook: configure IPTV Simple Client once, then no-op."""
+    if not config.iptvsimple_auto_config:
+        return
+    try:
+        ok, changed, message = ensure_iptvsimple_configured(config)
+        if changed:
+            log(f"IPTV Simple Client configured: {message}")
+            if notify_on_change and ok:
+                notify("PVR IPTV Simple Client configured for the generated channels.")
+        elif not ok:
+            log(f"IPTV Simple Client auto-configuration unavailable: {message}")
+    except Exception as exc:
+        log_error(f"IPTV Simple Client auto-configuration failed: {exc}")

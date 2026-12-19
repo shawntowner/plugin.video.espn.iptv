@@ -11,6 +11,7 @@ import xbmcplugin
 from resources.lib.iptv_manager import IPTVManagerInterface
 from resources.lib.kodi_bridge import (
     ADDON_ID,
+    auto_configure_iptvsimple,
     build_playable_list_item,
     configure_pvr_iptv_simple,
     get_addon,
@@ -98,6 +99,7 @@ def _handle_refresh() -> None:
         )
         log(msg)
         notify(msg)
+        auto_configure_iptvsimple(config, notify_on_change=True)
     except Exception as exc:
         log_error(f"Manual refresh failed: {exc}")
         notify(f"Sync failed: {exc}", error=True)
@@ -105,7 +107,7 @@ def _handle_refresh() -> None:
 
 def _handle_configure_iptvsimple() -> None:
     config = load_config_from_kodi()
-    ok, message = configure_pvr_iptv_simple(config)
+    ok, _changed, message = configure_pvr_iptv_simple(config)
     heading = "PVR IPTV Simple Client Configured" if ok else "Manual PVR Setup Instructions"
     xbmcgui.Dialog().ok(heading, message)
 

@@ -732,5 +732,105 @@ class TestEndToEndSyncAndAddonRouter(unittest.TestCase):
                         sys.modules[name] = prev
 
 
+class TestIptvSimpleAutoConfig(unittest.TestCase):
+    def test_configure_once_then_noop_and_multiinstance_copy(self) -> None:
+        """First sync configures pvr.iptvsimple; later syncs are no-ops."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            addon_data = os.path.join(tmpdir, "addon_data")
+            pvr_profile = os.path.join(tmpdir, "pvr_profile")
+            os.makedirs(addon_data)
+            os.makedirs(pvr_profile)
+
+            pvr_settings = {}
+
+            class FakePvrAddon:
+                def __init__(self, _addon_id):
+                    pass
+
+                def setSetting(self, key, value):
+                    pvr_settings[key] = value
+                    # Emulate Kodi persisting settings.xml in the addon profile
+                    with open(os.path.join(pvr_profile, "settings.xml"), "w", encoding="utf-8") as f:
+                        f.write(json.dumps(pvr_settings))
+
+                def getSetting(self, key):
+                    return pvr_settings.get(key, "")
+
+                def getAddonInfo(self, key):
+                    return pvr_profile if key == "profile" else "pvr.iptvsimple"
+
+            fake_xbmc = types.ModuleType("xbmc")
+            fake_xbmc.LOGINFO = 1
+            fake_xbmc.LOGERROR = 3
+            fake_xbmc.log = lambda *_a, **_kw: None
+            fake_xbmc.getCondVisibility = lambda _c: True
+
+            fake_xbmcaddon = types.ModuleType("xbmcaddon")
+            fake_xbmcaddon.Addon = FakePvrAddon
+
+            fake_xbmcgui = types.ModuleType("xbmcgui")
+            fake_xbmcgui.NOTIFICATION_INFO = "info"
+            fake_xbmcgui.NOTIFICATION_ERROR = "error"
+
+            fake_xbmcvfs = types.ModuleType("xbmcvfs")
+            fake_xbmcvfs.translatePath = lambda p: p
+
+            saved = {}
+            for name, mod in [
+                ("xbmc", fake_xbmc),
+                ("xbmcaddon", fake_xbmcaddon),
+                ("xbmcgui", fake_xbmcgui),
+                ("xbmcvfs", fake_xbmcvfs),
+            ]:
+                saved[name] = sys.modules.get(name)
+                sys.modules[name] = mod
+            sys.modules.pop("resources.lib.kodi_bridge", None)
+
+            try:
+                import resources.lib.kodi_bridge as kb
+
+                # Pre-existing second PVR instance (Kodi 20+ multi-instance)
+                instance_xml = os.path.join(pvr_profile, "instance-1.xml")
+                with open(instance_xml, "w", encoding="utf-8") as f:
+                    f.write("<settings><setting>old</setting></settings>")
+
+                cfg = SyncConfig(addon_data_dir=addon_data)
+                ok, changed, _msg = kb.ensure_iptvsimple_configured(cfg)
+                self.assertTrue(ok)
+                self.assertTrue(changed)
+
+                expected_m3u = os.path.join(addon_data, "channels.m3u8")
+                expected_epg = os.path.join(addon_data, "epg.xml")
+                self.assertEqual(pvr_settings.get("m3uPath"), expected_m3u)
+                self.assertEqual(pvr_settings.get("epgPath"), expected_epg)
+                self.assertEqual(pvr_settings.get("m3uPathType"), "0")
+                self.assertEqual(pvr_settings.get("epgPathType"), "0")
+
+                # Multi-instance file mirrored from settings.xml
+                with open(instance_xml, "r", encoding="utf-8") as f:
+                    self.assertEqual(f.read(), json.dumps(pvr_settings))
+
+                # Marker written so later syncs skip reconfiguration
+                self.assertTrue(
+                    os.path.isfile(os.path.join(addon_data, "iptvsimple_config.json"))
+                )
+
+                ok2, changed2, _m2 = kb.ensure_iptvsimple_configured(cfg)
+                self.assertTrue(ok2)
+                self.assertFalse(changed2)
+
+                # Manual configure action forces reapplication
+                ok3, changed3, _m3 = kb.ensure_iptvsimple_configured(cfg, force=True)
+                self.assertTrue(ok3)
+                self.assertTrue(changed3)
+            finally:
+                sys.modules.pop("resources.lib.kodi_bridge", None)
+                for name, prev in saved.items():
+                    if prev is None:
+                        sys.modules.pop(name, None)
+                    else:
+                        sys.modules[name] = prev
+
+
 if __name__ == "__main__":
     unittest.main()

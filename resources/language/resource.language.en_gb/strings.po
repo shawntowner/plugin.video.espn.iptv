@@ -346,14 +346,6 @@ msgctxt "#30413"
 msgid "IPTV Manager EPG URI"
 msgstr ""
 
-msgctxt "#30420"
-msgid "Custom Output Folder (optional)"
-msgstr ""
-
-msgctxt "#30421"
-msgid "Folder where channels.m3u8 and epg.xml are written. Leave blank to use addon_data."
-msgstr ""
-
 msgctxt "#30422"
 msgid "Auto-Refresh in Background"
 msgstr ""
@@ -404,4 +396,12 @@ msgstr ""
 
 msgctxt "#30435"
 msgid "Display matched channels and unmatched events from the most recent sync."
+msgstr ""
+
+msgctxt "#30436"
+msgid "Auto-configure PVR IPTV Simple Client"
+msgstr ""
+
+msgctxt "#30437"
+msgid "Automatically point PVR IPTV Simple Client to the generated channels.m3u8 and epg.xml after a sync. Files are always written to the add-on data folder."
 msgstr ""
