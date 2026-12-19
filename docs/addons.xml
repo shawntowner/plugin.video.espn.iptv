@@ -19,8 +19,29 @@
             <license>MIT</license>
             <reuselanguageinvoker>true</reuselanguageinvoker>
             <assets>
-                <icon>https://shawntowner.github.io/plugin.video.espn.iptv/resources/icon.png</icon>
-                <fanart>https://shawntowner.github.io/plugin.video.espn.iptv/resources/fanart.png</fanart>
+                <icon>resources/icon.png</icon>
+                <fanart>resources/fanart.png</fanart>
+            </assets>
+        </extension>
+    </addon>
+    <addon id="repository.shawntowner" name="ShawnTowner Kodi Repository" version="1.0.1" provider-name="shawntowner">
+        <requires>
+            <import addon="xbmc.addon" version="12.0.0" />
+        </requires>
+        <extension point="xbmc.addon.repository" name="ShawnTowner Kodi Repository">
+            <dir>
+                <info compressed="false">https://shawntowner.github.io/plugin.video.espn.iptv/addons.xml</info>
+                <checksum>https://shawntowner.github.io/plugin.video.espn.iptv/addons.xml.md5</checksum>
+                <datadir zip="true">https://shawntowner.github.io/plugin.video.espn.iptv/</datadir>
+            </dir>
+        </extension>
+        <extension point="xbmc.addon.metadata">
+            <summary lang="en_GB">Personal Kodi add-on repository</summary>
+            <description lang="en_GB">Hosts SportsDB Live Sports PVR and future add-ons by shawntowner.</description>
+            <platform>all</platform>
+            <license>MIT</license>
+            <assets>
+                <icon>icon.png</icon>
             </assets>
         </extension>
     </addon>

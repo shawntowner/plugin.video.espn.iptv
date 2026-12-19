@@ -62,11 +62,10 @@ All requests authenticate with `X-API-KEY: <your_api_key>` against `https://www.
 The add-on is published as a Kodi repository at:
 `https://shawntowner.github.io/plugin.video.espn.iptv/`
 
-One-time setup:
-1. Download `repository.shawntowner-1.0.0.zip` from
-   `https://shawntowner.github.io/plugin.video.espn.iptv/repository.shawntowner-1.0.0.zip`
-   (a copy is also kept in `dist/`).
-2. In Kodi: **Add-ons → Install from zip file** → select that zip.
+One-time setup (File Manager source — recommended):
+1. In Kodi: **Settings → File Manager → Add source** → enter
+   `https://shawntowner.github.io/plugin.video.espn.iptv/` and name it e.g. `ShawnTowner`.
+2. In Kodi: **Add-ons → Install from zip file → ShawnTowner → `repository.shawntowner-1.0.1.zip`**.
 3. Then **Add-ons → Install from repository → ShawnTowner Kodi Repository →
    Video add-ons → SportsDB Live Sports PVR → Install**.
 
