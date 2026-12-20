@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <addons>
-    <addon id="plugin.video.espn.iptv" name="SportsDB Live Sports PVR" version="2.1.0" provider-name="townhaus">
+    <addon id="plugin.video.espn.iptv" name="IPTV Suite PVR" version="3.0.0" provider-name="townhaus">
         <requires>
             <import addon="xbmc.python" version="3.0.0" />
             <import addon="script.module.pil" optional="true" />
@@ -12,9 +12,9 @@
         </extension>
         <extension point="xbmc.service" library="service.py" />
         <extension point="xbmc.addon.metadata">
-            <summary lang="en_GB">Dynamic PVR Live TV channels for today's sporting events via TheSportsDB v2 API</summary>
-            <description lang="en_GB">Fetches today's sporting events, TV broadcast listings, and live scores from TheSportsDB v2 API, matches broadcasts and matchups against your IPTV M3U playlist, and generates live PVR channels and XMLTV EPG for PVR IPTV Simple Client and IPTV Manager.</description>
-            <disclaimer lang="en_GB">This add-on does not host or provide any IPTV streams. You must supply your own M3U/M3U8 playlist.</disclaimer>
+            <summary lang="en_GB">Unified IPTV PVR: live sports, IPTV channels with XMLTV EPG, and VOD library import</summary>
+            <description lang="en_GB">Combines three playlist sources into Kodi: (1) live sports channels + EPG generated from TheSportsDB v2 schedules matched against your sports M3U playlist, (2) your IPTV channel playlist with cleaned TV-style names merged with an XMLTV EPG, and (3) a VOD playlist exported into Kodi's movie, TV show, and video libraries as .strm + .nfo items enriched with TMDB and StashDB metadata. Output is fed to PVR IPTV Simple Client and IPTV Manager.</description>
+            <disclaimer lang="en_GB">This add-on does not host or provide any IPTV streams. You must supply your own M3U/M3U8 playlists. TMDB and StashDB metadata require their own free API keys.</disclaimer>
             <platform>all</platform>
             <license>MIT</license>
             <reuselanguageinvoker>true</reuselanguageinvoker>
