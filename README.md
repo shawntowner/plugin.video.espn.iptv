@@ -82,7 +82,7 @@ Kodi will offer the update automatically.
    ```bash
    python3 scripts/build_zip.py
    ```
-2. In Kodi: **Add-ons → Install from zip file** → select `dist/plugin.video.espn.iptv-2.1.0.zip`.
+2. In Kodi: **Add-ons → Install from zip file** → select `dist/plugin.video.espn.iptv-2.2.0.zip`.
 3. Open **SportsDB Live Sports PVR → Configure**:
    - **TheSportsDB v2 API**: Enter your **TheSportsDB API Key (`X-API-KEY`)**.
    - **Source Playlist**: Choose **Remote URL** or **Local File** and point to your `.m3u` / `.m3u8` playlist.
