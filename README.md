@@ -37,6 +37,9 @@ All requests authenticate with `X-API-KEY: <your_api_key>` against `https://www.
 - **Detailed Channel Listings**: Channels default to `Team vs Team (or Event Name) at Time on Date at Location` in local time (e.g. `Los Angeles Lakers vs Boston Celtics at 7:30 PM EST on Dec 19, 2026 at TD Garden (Boston, United States)`), with compact formats still selectable in settings.
 - **Dual-Team Matchup Thumbnails**: Automatically downloads and caches both teams' badges, compositing them side-by-side onto a styled 16:9 `"VS"` matchup graphic (`thumbs/matchups/`) using Pillow (`script.module.pil`) when installed or a built-in pure-Python PNG compositor fallback.
 - **Channel Health Checker**: Probes top-ranked candidate streams (respecting per-host concurrency limits and caching) to verify HTTP reachability, reject HTML/error pages, validate HLS variants & live segments (extracting actual resolution, FPS, and bitrate) or MPEG-TS sync bytes, and automatically promote healthy/higher-quality feeds over dead or sluggish ones.
+- **Combined Channel Groups**: The default layout places every generated channel in **Live Sports** and its individual league group (for example, **NBA** or **Premier League**). The M3U and IPTV Manager outputs use multi-group channel entries rather than duplicating channels. Single-group and legacy prefixed-league layouts remain available in settings.
+- **Automatic Expiry**: Channels are removed 90 minutes after their event ends by default, including events whose API status has not yet changed to `final`. The retention window can be adjusted in minutes under **Matching & Channels**.
+- **IPTV Manager Reload**: After a successful channel generation, the add-on requests IPTV Manager's **Refresh channels and guide now** action automatically. Requests made by IPTV Manager itself do not trigger a recursive reload.
 
 ---
 
@@ -89,8 +92,7 @@ Kodi will offer the update automatically.
 ### Option A: Integrate with IPTV Manager (`service.iptv.manager`)
 1. Install `service.iptv.manager` in Kodi.
 2. Ensure **Enable IPTV Manager Integration** is turned on in SportsDB Live Sports PVR settings.
-3. Open **IPTV Manager → Channels → Refresh channels and guide now**.
-   IPTV Manager automatically queries `plugin://plugin.video.espn.iptv/iptv/channels` and `plugin://plugin.video.espn.iptv/iptv/epg` over its local TCP socket and merges the live sports channels into your PVR guide.
+3. IPTV Manager automatically queries `plugin://plugin.video.espn.iptv/iptv/channels` and `plugin://plugin.video.espn.iptv/iptv/epg` over its local TCP socket and merges the live sports channels into your PVR guide. After each add-on sync, this plug-in also requests **IPTV Manager → Channels → Refresh channels and guide now** automatically; you can still use that menu action manually.
 
 ### Option B: Direct PVR IPTV Simple Client (`pvr.iptvsimple`)
 1. Run **Refresh Channels & EPG Now** (the background service also refreshes automatically every 60 minutes).

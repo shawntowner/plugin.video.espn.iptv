@@ -17,6 +17,7 @@ from .sync import EPG_OUT_FILENAME, M3U_OUT_FILENAME, resolve_output_dir
 
 ADDON_ID = "plugin.video.espn.iptv"
 IPTV_SIMPLE_ID = "pvr.iptvsimple"
+IPTV_MANAGER_ID = "service.iptv.manager"
 IPTV_SIMPLE_MARKER = "iptvsimple_config.json"
 
 
@@ -77,7 +78,9 @@ def load_config_from_kodi(addon: Optional[xbmcaddon.Addon] = None) -> SyncConfig
         preferred_regions=_split_csv(ad.getSettingString("preferred_regions")),
         prefer_direct_event_channels=ad.getSettingBool("prefer_direct_event_channels"),
         max_feeds_per_event=max(1, ad.getSettingInt("max_feeds_per_event")),
-        include_finished_hours=max(0, ad.getSettingInt("include_finished_hours")),
+        finished_event_retention_minutes=max(
+            0, ad.getSettingInt("finished_event_retention_minutes")
+        ),
         lookahead_days=max(0, ad.getSettingInt("lookahead_days")),
         channel_start_number=max(1, ad.getSettingInt("channel_start_number")),
         group_mode=ad.getSettingInt("group_mode"),
@@ -231,6 +234,26 @@ def ensure_iptvsimple_configured(
 def configure_pvr_iptv_simple(config: SyncConfig) -> Tuple[bool, bool, str]:
     """Manual 'Configure PVR IPTV Simple Client' action: always reapply."""
     return ensure_iptvsimple_configured(config, force=True)
+
+
+def reload_iptv_manager(config: Optional[SyncConfig] = None) -> bool:
+    """Ask IPTV Manager to re-poll add-ons after new channels are generated.
+
+    IPTV Manager exposes its forced refresh through RunScript rather than a
+    socket command. Failure to refresh is deliberately non-fatal: the generated
+    files and cache are already valid and can be picked up on its next refresh.
+    """
+    if config is not None and not config.iptv_manager_enabled:
+        return False
+    try:
+        if not xbmc.getCondVisibility(f"System.HasAddon({IPTV_MANAGER_ID})"):
+            return False
+        xbmc.executebuiltin(f"RunScript({IPTV_MANAGER_ID},refresh)")
+        log("Requested IPTV Manager channel and EPG reload.")
+        return True
+    except Exception as exc:
+        log_error(f"IPTV Manager reload failed: {exc}")
+        return False
 
 
 def auto_configure_iptvsimple(config: SyncConfig, notify_on_change: bool = False) -> None:

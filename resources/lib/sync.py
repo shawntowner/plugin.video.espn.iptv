@@ -63,8 +63,13 @@ def run_sync(
     health_checker: Optional[ChannelHealthChecker] = None,
     thumbnail_generator: Optional[MatchupThumbnailGenerator] = None,
     bypass_health_cache: bool = False,
+    on_generated: Optional[Callable[[], Any]] = None,
 ) -> SyncResult:
-    """Execute full sync pipeline and write M3U8, XMLTV EPG, IPTV Manager cache, and report."""
+    """Execute full sync pipeline and write M3U8, XMLTV EPG, IPTV Manager cache, and report.
+
+    on_generated runs only after every output file and the cache have been
+    written. Kodi callers use it to ask IPTV Manager to re-poll this add-on.
+    """
     now = now_utc or datetime.now(timezone.utc)
     addon_data_dir = config.addon_data_dir or "."
     output_dir = resolve_output_dir(config)
@@ -206,6 +211,8 @@ def run_sync(
         thumbnails_generated_count=thumbnails_generated_count,
     )
     atomic_write_text(report_path, build_match_report(result, tz_name=config.display_timezone))
+    if on_generated is not None:
+        on_generated()
     return result
 
 
@@ -213,6 +220,7 @@ def load_iptv_cache(
     config: SyncConfig,
     max_age_seconds: int = 300,
     refresh_if_stale: bool = True,
+    on_generated: Optional[Callable[[], Any]] = None,
 ) -> Dict[str, Any]:
     """Load cached IPTV Manager payloads, triggering a fresh sync when stale or missing."""
     cache_path = os.path.join(config.addon_data_dir or ".", CACHE_FILENAME)
@@ -227,7 +235,7 @@ def load_iptv_cache(
             pass
 
     if refresh_if_stale and is_source_configured(config) and is_api_key_configured(config):
-        run_sync(config)
+        run_sync(config, on_generated=on_generated)
         if os.path.isfile(cache_path):
             with open(cache_path, "r", encoding="utf-8") as f:
                 return json.load(f)

@@ -11,6 +11,7 @@ from resources.lib.kodi_bridge import (
     log,
     log_error,
     notify,
+    reload_iptv_manager,
 )
 from resources.lib.sync import is_api_key_configured, is_source_configured, run_sync
 
@@ -35,7 +36,10 @@ def _run_background_sync(notify_user: bool = True) -> None:
         log("Skipping background sync: no M3U playlist URL or local file configured yet.")
         return
     try:
-        result = run_sync(config)
+        result = run_sync(
+            config,
+            on_generated=lambda: reload_iptv_manager(config),
+        )
         extra = ""
         if result.health_checked_count > 0:
             extra = f" ({result.health_healthy_count}/{result.health_checked_count} healthy"

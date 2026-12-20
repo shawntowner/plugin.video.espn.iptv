@@ -230,13 +230,13 @@
                         <popup>false</popup>
                     </control>
                 </setting>
-                <setting id="include_finished_hours" type="integer" label="30316" help="30317">
+                <setting id="finished_event_retention_minutes" type="integer" label="30316" help="30317">
                     <level>0</level>
-                    <default>2</default>
+                    <default>90</default>
                     <constraints>
                         <minimum>0</minimum>
-                        <step>1</step>
-                        <maximum>24</maximum>
+                        <step>15</step>
+                        <maximum>1440</maximum>
                     </constraints>
                     <control type="slider" format="integer">
                         <popup>false</popup>
@@ -270,11 +270,12 @@
                 </setting>
                 <setting id="group_mode" type="integer" label="30322" help="30323">
                     <level>0</level>
-                    <default>1</default>
+                    <default>2</default>
                     <constraints>
                         <options>
                             <option label="30324">0</option>
                             <option label="30325">1</option>
+                            <option label="30338">2</option>
                         </options>
                     </constraints>
                     <control type="list" format="integer"/>

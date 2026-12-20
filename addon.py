@@ -19,6 +19,7 @@ from resources.lib.kodi_bridge import (
     log,
     log_error,
     notify,
+    reload_iptv_manager,
 )
 from resources.lib.sync import (
     REPORT_FILENAME,
@@ -67,7 +68,12 @@ def _handle_play(handle: int, channel_id: str) -> None:
     entry = stream_map.get(channel_id)
     if not entry:
         # Try a fresh sync in case the channel was just regenerated
-        cache = load_iptv_cache(config, max_age_seconds=0, refresh_if_stale=True)
+        cache = load_iptv_cache(
+            config,
+            max_age_seconds=0,
+            refresh_if_stale=True,
+            on_generated=lambda: reload_iptv_manager(config),
+        )
         entry = (cache.get("stream_map") or {}).get(channel_id)
 
     if not entry:
@@ -92,7 +98,11 @@ def _handle_refresh() -> None:
 
     notify("Syncing today's sports schedules and checking IPTV channel health...")
     try:
-        result = run_sync(config, bypass_health_cache=True)
+        result = run_sync(
+            config,
+            bypass_health_cache=True,
+            on_generated=lambda: reload_iptv_manager(config),
+        )
         extra = ""
         if result.health_checked_count > 0:
             extra = f" • {result.health_healthy_count}/{result.health_checked_count} healthy"

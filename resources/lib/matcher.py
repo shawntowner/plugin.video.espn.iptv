@@ -805,10 +805,24 @@ class EventMatcher:
             base = f"{base} [Feed {feed_index}]"
         return base
 
-    def _group_name(self, event: SportEvent) -> str:
+    def _group_names(self, event: SportEvent) -> List[str]:
+        """Return the groups for an event in the selected channel layout."""
+        league_name = (event.league_name or event.league_key or "Sports").strip()
         if self.config.group_mode == 0:
-            return "Live Sports"
-        return f"Live Sports - {event.league_name}"
+            return ["Live Sports"]
+        if self.config.group_mode == 1:
+            # Preserve the original prefixed league-group names for existing
+            # playlists, while also including the combined Live Sports group.
+            league_group = f"Live Sports - {league_name}"
+        else:
+            league_group = league_name
+        if league_group == "Live Sports":
+            return ["Live Sports"]
+        return ["Live Sports", league_group]
+
+    def _group_name(self, event: SportEvent) -> str:
+        """Return the primary group for the original single-group field."""
+        return self._group_names(event)[-1]
 
     def match_all(
         self,
@@ -818,7 +832,8 @@ class EventMatcher:
     ) -> Tuple[List[MatchedEventChannel], List[SportEvent]]:
         """Match all active/scheduled events to IPTV channels and assign PVR channel numbers."""
         now = now_utc or datetime.now(timezone.utc)
-        finished_cutoff = now - timedelta(hours=max(0, self.config.include_finished_hours))
+        retention_minutes = max(0, self.config.finished_event_retention_minutes)
+        finished_cutoff = now - timedelta(minutes=retention_minutes)
 
         matched: List[MatchedEventChannel] = []
         unmatched: List[SportEvent] = []
@@ -828,10 +843,10 @@ class EventMatcher:
 
         ranked_events: List[Tuple[SportEvent, List[Tuple[float, IPTVChannel, str, str]]]] = []
         for event in events:
-            # Drop old finished events based on configured retention window
-            if event.status == "final":
-                if self.config.include_finished_hours == 0 or event.end_utc < finished_cutoff:
-                    continue
+            # Remove every event once its end + retention window has passed,
+            # regardless of whether the API has updated its status to final.
+            if event.end_utc <= finished_cutoff:
+                continue
 
             ranked = self.match_event(event)
             if not ranked:
@@ -882,6 +897,7 @@ class EventMatcher:
                         channel_number=chno,
                         display_name=display_name,
                         group_name=self._group_name(event),
+                        group_names=self._group_names(event),
                         event=event,
                         iptv_channel=ch,
                         matched_broadcast=b_label,
