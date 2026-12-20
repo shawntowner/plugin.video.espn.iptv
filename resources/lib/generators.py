@@ -61,6 +61,26 @@ def _resolve_logo(mc: MatchedEventChannel) -> str:
     return resolve_channel_logo(mc)
 
 
+def _channel_groups(mc: MatchedEventChannel) -> List[str]:
+    """Return all groups for a channel, preserving their display order."""
+    configured_groups = list(getattr(mc, "group_names", []) or [])
+    if configured_groups:
+        candidates = configured_groups
+    elif mc.group_name and mc.group_name != "Live Sports":
+        # Compatibility for MatchedEventChannel objects created by older code.
+        candidates = [mc.group_name]
+    else:
+        league_name = (mc.event.league_name or mc.event.league_key or "").strip()
+        candidates = [league_name] if league_name else []
+
+    groups: List[str] = ["Live Sports"]
+    for candidate in candidates:
+        group = (candidate or "").strip()
+        if group and group not in groups:
+            groups.append(group)
+    return groups
+
+
 def _build_event_description(mc: MatchedEventChannel, tz_name: str = "") -> str:
     ev = mc.event
     listing = format_event_listing(
@@ -189,7 +209,9 @@ def build_m3u8(
     for mc in matched_channels:
         logo = _escape_m3u_attr(_resolve_logo(mc))
         name = _escape_m3u_attr(mc.display_name)
-        group = _escape_m3u_attr(mc.group_name)
+        # PVR IPTV Simple Client and IPTV Manager use semicolons to represent
+        # multiple groups without duplicating the channel in the playlist.
+        group = _escape_m3u_attr(";".join(_channel_groups(mc)))
         cid = _escape_m3u_attr(mc.channel_id)
 
         extinf = (
@@ -265,9 +287,7 @@ def build_iptv_manager_channels(
     """Build JSON payload for service.iptv.manager channels socket protocol (v1)."""
     streams: List[Dict[str, Any]] = []
     for mc in matched_channels:
-        groups = ["Live Sports"]
-        if mc.group_name and mc.group_name not in groups:
-            groups.append(mc.group_name)
+        groups = _channel_groups(mc)
 
         kodiprops = dict(mc.iptv_channel.kodi_props)
         # Map common #EXTVLCOPT headers into kodiprops if not already present

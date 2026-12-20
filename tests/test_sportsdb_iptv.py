@@ -893,6 +893,8 @@ class TestChannelListingFormatting(unittest.TestCase):
             display_timezone="UTC",
             max_feeds_per_event=2,
             health_check_enabled=False,
+            # This test covers formatting, including an older completed event.
+            finished_event_retention_minutes=240,
         )
         matcher = EventMatcher(channels, cfg)
 

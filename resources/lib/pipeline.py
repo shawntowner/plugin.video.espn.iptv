@@ -174,11 +174,14 @@ def run_full_sync(
     scan_callback: Optional[Callable[[], None]] = None,
     addon_id: str = ADDON_ID,
     include_vod: bool = True,
+    on_generated: Optional[Callable[[], object]] = None,
 ) -> FullSyncResult:
     """Execute the combined sync across all configured sources and write all outputs.
 
     include_vod=False skips the VOD library export — used by IPTV Manager cache
     polls, which should only regenerate PVR channels/EPG, not re-query metadata.
+    on_generated runs only after every output file and the cache have been
+    written, so IPTV Manager reloads always pick up the combined snapshot.
     """
     now = now_utc or datetime.now(timezone.utc)
     addon_data_dir = config.addon_data_dir or "."
@@ -286,6 +289,9 @@ def run_full_sync(
             epg_out_path,
         ),
     )
+
+    if on_generated is not None:
+        on_generated()
 
     return FullSyncResult(
         synced_at_utc=now,

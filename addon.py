@@ -19,6 +19,7 @@ from resources.lib.kodi_bridge import (
     log,
     log_error,
     notify,
+    reload_iptv_manager,
     scan_video_library,
 )
 from resources.lib.pipeline import (
@@ -68,7 +69,12 @@ def _handle_play(handle: int, channel_id: str) -> None:
     entry = stream_map.get(channel_id)
     if not entry:
         # Try a fresh sync in case the channel was just regenerated
-        cache = load_iptv_cache(config, max_age_seconds=0, refresh_if_stale=True)
+        cache = load_iptv_cache(
+            config,
+            max_age_seconds=0,
+            refresh_if_stale=True,
+            on_generated=lambda: reload_iptv_manager(config),
+        )
         entry = (cache.get("stream_map") or {}).get(channel_id)
 
     if not entry:
@@ -98,7 +104,10 @@ def _handle_refresh() -> None:
     notify("Syncing all configured sources (sports, IPTV, VOD)...")
     try:
         result = run_full_sync(
-            config, bypass_health_cache=True, scan_callback=scan_video_library
+            config,
+            bypass_health_cache=True,
+            scan_callback=scan_video_library,
+            on_generated=lambda: reload_iptv_manager(config),
         )
         parts = []
         if result.sports_result is not None:

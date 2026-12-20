@@ -239,11 +239,11 @@ msgid "Number of IPTV channels to generate per sporting event (1 = best single f
 msgstr ""
 
 msgctxt "#30316"
-msgid "Keep Finished Events (hours)"
+msgid "Keep Finished Events (minutes)"
 msgstr ""
 
 msgctxt "#30317"
-msgid "Keep completed games in the channel list for this many hours after finishing (0 = hide immediately)."
+msgid "Remove channels this many minutes after their event ends (default: 90; 0 = hide at event end)."
 msgstr ""
 
 msgctxt "#30318"
@@ -267,7 +267,7 @@ msgid "Channel Grouping"
 msgstr ""
 
 msgctxt "#30323"
-msgid "Group all events under one PVR group or separate groups per league."
+msgid "Choose a single group, legacy league groups, or Live Sports plus individual league groups."
 msgstr ""
 
 msgctxt "#30324"
@@ -324,6 +324,10 @@ msgstr ""
 
 msgctxt "#30337"
 msgid "Create a side-by-side matchup thumbnail featuring both teams' badges for team events."
+msgstr ""
+
+msgctxt "#30338"
+msgid "Live Sports + Leagues (Recommended)"
 msgstr ""
 
 msgctxt "#30340"

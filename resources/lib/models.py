@@ -151,6 +151,9 @@ class MatchedEventChannel:
     thumbnail_url: str = ""
     health: Optional[ChannelHealth] = None
     health_note: str = ""
+    # All groups for outputs that support multi-group channels. Kept separate
+    # from group_name for compatibility with the original single-group field.
+    group_names: List[str] = field(default_factory=list)
 
 
 @dataclass
@@ -259,10 +262,13 @@ class SyncConfig:
     preferred_regions: List[str] = field(default_factory=lambda: ["US", "CA", "UK"])
     prefer_direct_event_channels: bool = True
     max_feeds_per_event: int = 1
+    # Deprecated: retained so older integrations can still construct SyncConfig.
     include_finished_hours: int = 2
     lookahead_days: int = 0
     channel_start_number: int = 900
-    group_mode: int = 1  # 0=Single "Live Sports", 1=By League
+    # 0=Single "Live Sports", 1=Legacy prefixed league groups,
+    # 2=Live Sports + individual league groups (default).
+    group_mode: int = 2
     # 0=Detailed (Team vs Team at Time on Date at Location)
     # 1=LEAGUE: Matchup (Net), 2=Matchup (Net), 3=LEAGUE: Matchup
     channel_name_format: int = 0
@@ -282,6 +288,8 @@ class SyncConfig:
     addon_data_dir: str = ""
     addon_profile_uri: str = ""
     notify_on_refresh: bool = True
+    # New retention setting; include_finished_hours above is deprecated.
+    finished_event_retention_minutes: int = 90
 
 
 @dataclass

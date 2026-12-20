@@ -11,6 +11,7 @@ from resources.lib.kodi_bridge import (
     log,
     log_error,
     notify,
+    reload_iptv_manager,
     scan_video_library,
 )
 from resources.lib.pipeline import any_source_configured, run_full_sync
@@ -33,7 +34,11 @@ def _run_background_sync(notify_user: bool = True) -> None:
         log("Skipping background sync: no sources configured yet (sports, IPTV, or VOD).")
         return
     try:
-        result = run_full_sync(config, scan_callback=scan_video_library)
+        result = run_full_sync(
+            config,
+            scan_callback=scan_video_library,
+            on_generated=lambda: reload_iptv_manager(config),
+        )
         parts = []
         if result.sports_result is not None:
             sr = result.sports_result
