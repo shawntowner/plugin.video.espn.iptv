@@ -38,6 +38,7 @@ def _run_background_sync(notify_user: bool = True) -> None:
             config,
             scan_callback=scan_video_library,
             on_generated=lambda: reload_iptv_manager(config),
+            log=log,
         )
         parts = []
         if result.sports_result is not None:

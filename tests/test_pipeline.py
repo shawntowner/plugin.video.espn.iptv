@@ -356,6 +356,47 @@ class TestFullPipeline(unittest.TestCase):
             self.assertTrue(os.path.isfile(result.m3u_output_path))
             ET.parse(result.epg_output_path)
 
+    def test_log_reports_source_detection_and_errors(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            config = self._config(tmp)
+            logs: list = []
+
+            def failing_get(url: str, headers: dict) -> bytes:
+                raise OSError("network down")
+
+            run_full_sync(
+                config,
+                http_get_bytes=failing_get,
+                now_utc=NOW,
+                log=logs.append,
+            )
+            self.assertTrue(
+                any("Sync sources detected -> sports:False iptv:True vod:True" in m for m in logs)
+            )
+            self.assertTrue(any("Sync error: IPTV live TV" in m for m in logs))
+            self.assertTrue(any("Sync error: VOD" in m for m in logs))
+
+    def test_metadata_budget_skips_lookups_but_exports(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            config = self._config(tmp)
+            config.iptv_enabled = False
+            result = run_full_sync(
+                config,
+                http_get_bytes=_fake_get,
+                http_post_bytes=_fake_post,
+                now_utc=NOW,
+                metadata_budget_seconds=0,
+            )
+            # All items still exported, but without metadata and with a notice
+            self.assertEqual(result.vod_counts, {"movie": 1, "show": 1, "adult": 1})
+            self.assertTrue(
+                any("time budget exhausted" in e for e in result.errors)
+            )
+            movie_dir = os.path.join(tmp, "vod", "Movies")
+            self.assertTrue(os.path.isdir(movie_dir))
+            # Without metadata the folder uses the playlist name (no TMDB title)
+            self.assertFalse(os.path.isdir(os.path.join(movie_dir, "Great Movie (2020)")))
+
 
 if __name__ == "__main__":
     unittest.main()

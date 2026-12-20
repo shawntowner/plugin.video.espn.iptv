@@ -5,7 +5,10 @@ IPTV Manager cache combining sports and IPTV live channels, exports VOD items
 into Kodi library folders, and writes a combined sync report.
 
 Kodi-independent: no xbmc imports — callers inject a scan_callback to trigger
-Kodi's video library scan after VOD export.
+Kodi's video library scan after VOD export, and a log callback for diagnostics.
+
+Ordering note: PVR outputs (channels.m3u8 / epg.xml / cache) are written BEFORE
+the VOD export so a slow or failing VOD pipeline can never block Live TV updates.
 """
 
 import json
@@ -33,6 +36,8 @@ from .sync import (
     resolve_output_dir,
     run_sync,
 )
+
+DEFAULT_METADATA_BUDGET_SECONDS = 180.0
 
 
 def is_sports_configured(config: SyncConfig) -> bool:
@@ -62,12 +67,57 @@ def any_source_configured(config: SyncConfig) -> bool:
     )
 
 
+class _MetadataBudget:
+    """Shared deadline for TMDB/StashDB lookups during one VOD export."""
+
+    def __init__(self, seconds: float) -> None:
+        self.deadline = time.monotonic() + max(0.0, seconds)
+        self.exhausted = False
+
+    def allow(self) -> bool:
+        if not self.exhausted and time.monotonic() >= self.deadline:
+            self.exhausted = True
+        return not self.exhausted
+
+
+class _BudgetedTmdb:
+    """TMDB client proxy that stops searching once the metadata budget is spent."""
+
+    def __init__(self, client, budget: _MetadataBudget) -> None:
+        self.client = client
+        self.budget = budget
+
+    def search_movie(self, query: str, year: str = ""):
+        if not self.budget.allow():
+            return None
+        return self.client.search_movie(query, year)
+
+    def search_tv(self, query: str):
+        if not self.budget.allow():
+            return None
+        return self.client.search_tv(query)
+
+
+class _BudgetedStashDb:
+    """StashDB client proxy that stops searching once the metadata budget is spent."""
+
+    def __init__(self, client, budget: _MetadataBudget) -> None:
+        self.client = client
+        self.budget = budget
+
+    def search_scene(self, query: str):
+        if not self.budget.allow():
+            return None
+        return self.client.search_scene(query)
+
+
 def _run_vod_export(
     config: SyncConfig,
     http_get_bytes: Optional[Callable[[str, Dict[str, str]], bytes]] = None,
     http_post_bytes: Optional[Callable[[str, Dict[str, str], bytes], bytes]] = None,
     scan_callback: Optional[Callable[[], None]] = None,
     errors: Optional[List[str]] = None,
+    metadata_budget_seconds: float = DEFAULT_METADATA_BUDGET_SECONDS,
 ) -> Tuple[Dict[str, int], bool]:
     """Load the VOD playlist, enrich with TMDB/StashDB, and export library folders."""
     from .m3u_parser import load_m3u_text, parse_m3u_content
@@ -89,19 +139,29 @@ def _run_vod_export(
     )
     channels = parse_m3u_content(m3u_text, allow_vod_urls=True)
 
-    tmdb = (
+    budget = _MetadataBudget(metadata_budget_seconds)
+    tmdb_client = (
         TmdbClient(config.tmdb_api_key, http_get_bytes=http_get_bytes)
         if (config.tmdb_api_key or "").strip()
         else None
     )
-    stashdb = (
+    stashdb_client = (
         StashDbClient(config.stashdb_api_key, http_post_bytes=http_post_bytes)
         if (config.stashdb_api_key or "").strip()
         else None
     )
+    tmdb = _BudgetedTmdb(tmdb_client, budget) if tmdb_client is not None else None
+    stashdb = (
+        _BudgetedStashDb(stashdb_client, budget) if stashdb_client is not None else None
+    )
 
     items, item_errors = build_vod_items(channels, tmdb=tmdb, stashdb=stashdb)
     errors.extend(item_errors)
+    if budget.exhausted:
+        errors.append(
+            "TMDB/StashDB metadata time budget exhausted — remaining VOD items "
+            "were exported without metadata. Check your API keys and network."
+        )
 
     library_dir = (config.vod_library_dir or "").strip() or os.path.join(
         addon_data_dir, "vod"
@@ -175,6 +235,8 @@ def run_full_sync(
     addon_id: str = ADDON_ID,
     include_vod: bool = True,
     on_generated: Optional[Callable[[], object]] = None,
+    log: Optional[Callable[[str], None]] = None,
+    metadata_budget_seconds: float = DEFAULT_METADATA_BUDGET_SECONDS,
 ) -> FullSyncResult:
     """Execute the combined sync across all configured sources and write all outputs.
 
@@ -182,6 +244,7 @@ def run_full_sync(
     polls, which should only regenerate PVR channels/EPG, not re-query metadata.
     on_generated runs only after every output file and the cache have been
     written, so IPTV Manager reloads always pick up the combined snapshot.
+    log, when provided, receives source detection, per-source results, and errors.
     """
     now = now_utc or datetime.now(timezone.utc)
     addon_data_dir = config.addon_data_dir or "."
@@ -189,7 +252,15 @@ def run_full_sync(
     os.makedirs(addon_data_dir, exist_ok=True)
     os.makedirs(output_dir, exist_ok=True)
 
-    if not any_source_configured(config):
+    sports_on = is_sports_configured(config)
+    iptv_on = is_iptv_configured(config)
+    vod_on = is_vod_configured(config)
+    if log is not None:
+        log(
+            f"Sync sources detected -> sports:{sports_on} iptv:{iptv_on} vod:{vod_on}"
+        )
+
+    if not (sports_on or iptv_on or vod_on):
         raise ValueError(
             "No sources configured. Set up a TheSportsDB API key + sports playlist, "
             "an IPTV live TV playlist, and/or a VOD playlist in settings."
@@ -197,10 +268,15 @@ def run_full_sync(
 
     errors: List[str] = []
 
+    def _record_error(message: str) -> None:
+        errors.append(message)
+        if log is not None:
+            log(f"Sync error: {message}")
+
     # 1. Sports PVR pipeline (legacy run_sync writes its own outputs; we recompose below)
     sports_result: Optional[SyncResult] = None
     sports_matched = []
-    if is_sports_configured(config):
+    if sports_on:
         sports_result = run_sync(
             config,
             http_get_bytes=http_get_bytes,
@@ -209,35 +285,29 @@ def run_full_sync(
             addon_id=addon_id,
         )
         sports_matched = sports_result.matched_channels
+        if log is not None:
+            log(f"Sports: {len(sports_matched)} live channels matched")
 
     # 2. IPTV live TV channels with cleaned names + XMLTV EPG
     iptv_channels: List[IptvLiveChannel] = []
-    if is_iptv_configured(config):
+    if iptv_on:
         try:
             from .iptv_live import build_iptv_live_channels
 
             iptv_channels = build_iptv_live_channels(
                 config, http_get_bytes=http_get_bytes
             )
+            if log is not None:
+                epg_matched = sum(1 for ch in iptv_channels if ch.programmes)
+                log(
+                    f"IPTV live TV: {len(iptv_channels)} channels "
+                    f"({epg_matched} with EPG data)"
+                )
         except Exception as exc:
-            errors.append(f"IPTV live TV: {exc}")
+            _record_error(f"IPTV live TV: {exc}")
 
-    # 3. VOD playlist -> metadata -> Kodi library folders
-    vod_counts: Dict[str, int] = {}
-    library_scanned = False
-    if include_vod and is_vod_configured(config):
-        try:
-            vod_counts, library_scanned = _run_vod_export(
-                config,
-                http_get_bytes=http_get_bytes,
-                http_post_bytes=http_post_bytes,
-                scan_callback=scan_callback,
-                errors=errors,
-            )
-        except Exception as exc:
-            errors.append(f"VOD: {exc}")
-
-    # 4. Compose combined PVR outputs (channels.m3u8 + epg.xml)
+    # 3. Compose combined PVR outputs (channels.m3u8 + epg.xml) BEFORE VOD export,
+    #    so a slow/failing VOD pipeline can never block Live TV updates.
     m3u_out_path = os.path.join(output_dir, M3U_OUT_FILENAME)
     epg_out_path = os.path.join(output_dir, EPG_OUT_FILENAME)
     atomic_write_text(
@@ -257,7 +327,7 @@ def run_full_sync(
         ),
     )
 
-    # 5. Persist combined IPTV Manager + playback proxy snapshot
+    # 4. Persist combined IPTV Manager + playback proxy snapshot
     cache_obj = {
         "synced_at_ts": time.time(),
         "synced_at_iso": now.isoformat(),
@@ -273,6 +343,29 @@ def run_full_sync(
         os.path.join(addon_data_dir, CACHE_FILENAME),
         json.dumps(cache_obj, ensure_ascii=False),
     )
+
+    # 5. VOD playlist -> metadata -> Kodi library folders (after PVR outputs are safe)
+    vod_counts: Dict[str, int] = {}
+    library_scanned = False
+    if include_vod and vod_on:
+        try:
+            vod_counts, library_scanned = _run_vod_export(
+                config,
+                http_get_bytes=http_get_bytes,
+                http_post_bytes=http_post_bytes,
+                scan_callback=scan_callback,
+                errors=errors,
+                metadata_budget_seconds=metadata_budget_seconds,
+            )
+            if log is not None:
+                log(
+                    "VOD export: "
+                    f"{vod_counts.get('movie', 0)} movies, "
+                    f"{vod_counts.get('show', 0)} shows, "
+                    f"{vod_counts.get('adult', 0)} adult"
+                )
+        except Exception as exc:
+            _record_error(f"VOD: {exc}")
 
     # 6. Combined report
     report_path = os.path.join(addon_data_dir, REPORT_FILENAME)

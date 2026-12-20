@@ -442,9 +442,6 @@
                     <constraints>
                         <allowempty>true</allowempty>
                     </constraints>
-                    <dependencies>
-                        <dependency type="visible" setting="iptv_epg_source_type" operator="isnot">0</dependency>
-                    </dependencies>
                     <control type="edit" format="string">
                         <heading>30516</heading>
                     </control>
