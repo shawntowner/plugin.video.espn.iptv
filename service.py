@@ -11,8 +11,9 @@ from resources.lib.kodi_bridge import (
     log,
     log_error,
     notify,
+    scan_video_library,
 )
-from resources.lib.sync import is_api_key_configured, is_source_configured, run_sync
+from resources.lib.pipeline import any_source_configured, run_full_sync
 
 
 class SportsDBMonitor(xbmc.Monitor):
@@ -28,24 +29,31 @@ class SportsDBMonitor(xbmc.Monitor):
 
 def _run_background_sync(notify_user: bool = True) -> None:
     config = load_config_from_kodi()
-    if not is_api_key_configured(config):
-        log("Skipping background sync: no TheSportsDB v2 API key configured yet.")
-        return
-    if not is_source_configured(config):
-        log("Skipping background sync: no M3U playlist URL or local file configured yet.")
+    if not any_source_configured(config):
+        log("Skipping background sync: no sources configured yet (sports, IPTV, or VOD).")
         return
     try:
-        result = run_sync(config)
-        extra = ""
-        if result.health_checked_count > 0:
-            extra = f" ({result.health_healthy_count}/{result.health_checked_count} healthy"
-            if result.health_promoted_count > 0:
-                extra += f", {result.health_promoted_count} upgraded"
-            extra += ")"
-        msg = (
-            f"Synced {len(result.matched_channels)} live sports channels "
-            f"from {result.total_events} events{extra}."
-        )
+        result = run_full_sync(config, scan_callback=scan_video_library)
+        parts = []
+        if result.sports_result is not None:
+            sr = result.sports_result
+            extra = ""
+            if sr.health_checked_count > 0:
+                extra = f" ({sr.health_healthy_count}/{sr.health_checked_count} healthy"
+                if sr.health_promoted_count > 0:
+                    extra += f", {sr.health_promoted_count} upgraded"
+                extra += ")"
+            parts.append(f"{len(sr.matched_channels)} sports channels{extra}")
+        if result.iptv_channels:
+            parts.append(f"{len(result.iptv_channels)} IPTV channels")
+        if result.vod_counts:
+            parts.append(
+                f"{sum(result.vod_counts.values())} VOD items exported"
+                + (" + library scan" if result.library_scanned else "")
+            )
+        msg = "Synced " + " • ".join(parts) if parts else "Sync completed."
+        if result.errors:
+            msg += f" ({len(result.errors)} non-fatal errors)"
         log(msg)
         if notify_user and config.notify_on_refresh:
             notify(msg)

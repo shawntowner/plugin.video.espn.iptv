@@ -371,7 +371,172 @@
             </group>
         </category>
 
-        <!-- Category 4: PVR, IPTV Manager & Service -->
+        <!-- Category 4: IPTV Live TV Source -->
+        <category id="iptv_source" label="30500" help="30501">
+            <group id="iptv_playlist" label="30502">
+                <setting id="iptv_source_enabled" type="boolean" label="30510" help="30511">
+                    <level>0</level>
+                    <default>false</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="iptv_source_type" type="integer" label="30110" help="30111">
+                    <level>0</level>
+                    <default>0</default>
+                    <constraints>
+                        <options>
+                            <option label="30112">0</option>
+                            <option label="30113">1</option>
+                        </options>
+                    </constraints>
+                    <control type="list" format="integer"/>
+                </setting>
+                <setting id="iptv_url" type="string" label="30114" help="30115">
+                    <level>0</level>
+                    <default/>
+                    <constraints>
+                        <allowempty>true</allowempty>
+                    </constraints>
+                    <dependencies>
+                        <dependency type="visible" setting="iptv_source_type" operator="is">0</dependency>
+                    </dependencies>
+                    <control type="edit" format="string">
+                        <heading>30114</heading>
+                    </control>
+                </setting>
+                <setting id="iptv_file" type="string" label="30116" help="30117">
+                    <level>0</level>
+                    <default/>
+                    <constraints>
+                        <allowempty>true</allowempty>
+                    </constraints>
+                    <dependencies>
+                        <dependency type="visible" setting="iptv_source_type" operator="is">1</dependency>
+                    </dependencies>
+                    <control type="button" format="file">
+                        <heading>30116</heading>
+                    </control>
+                </setting>
+                <setting id="iptv_clean_names" type="boolean" label="30512" help="30513">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+            </group>
+            <group id="iptv_epg" label="30503">
+                <setting id="iptv_epg_source_type" type="integer" label="30514" help="30515">
+                    <level>0</level>
+                    <default>0</default>
+                    <constraints>
+                        <options>
+                            <option label="30520">0</option>
+                            <option label="30113">1</option>
+                            <option label="30112">2</option>
+                        </options>
+                    </constraints>
+                    <control type="list" format="integer"/>
+                </setting>
+                <setting id="iptv_epg_location" type="string" label="30516" help="30517">
+                    <level>0</level>
+                    <default/>
+                    <constraints>
+                        <allowempty>true</allowempty>
+                    </constraints>
+                    <dependencies>
+                        <dependency type="visible" setting="iptv_epg_source_type" operator="isnot">0</dependency>
+                    </dependencies>
+                    <control type="edit" format="string">
+                        <heading>30516</heading>
+                    </control>
+                </setting>
+            </group>
+        </category>
+
+        <!-- Category 5: VOD Library -->
+        <category id="vod" label="30600" help="30601">
+            <group id="vod_playlist" label="30602">
+                <setting id="vod_enabled" type="boolean" label="30610" help="30611">
+                    <level>0</level>
+                    <default>false</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="vod_source_type" type="integer" label="30110" help="30111">
+                    <level>0</level>
+                    <default>0</default>
+                    <constraints>
+                        <options>
+                            <option label="30112">0</option>
+                            <option label="30113">1</option>
+                        </options>
+                    </constraints>
+                    <control type="list" format="integer"/>
+                </setting>
+                <setting id="vod_url" type="string" label="30114" help="30115">
+                    <level>0</level>
+                    <default/>
+                    <constraints>
+                        <allowempty>true</allowempty>
+                    </constraints>
+                    <dependencies>
+                        <dependency type="visible" setting="vod_source_type" operator="is">0</dependency>
+                    </dependencies>
+                    <control type="edit" format="string">
+                        <heading>30114</heading>
+                    </control>
+                </setting>
+                <setting id="vod_file" type="string" label="30116" help="30117">
+                    <level>0</level>
+                    <default/>
+                    <constraints>
+                        <allowempty>true</allowempty>
+                    </constraints>
+                    <dependencies>
+                        <dependency type="visible" setting="vod_source_type" operator="is">1</dependency>
+                    </dependencies>
+                    <control type="button" format="file">
+                        <heading>30116</heading>
+                    </control>
+                </setting>
+                <setting id="tmdb_api_key" type="string" label="30612" help="30613">
+                    <level>0</level>
+                    <default/>
+                    <constraints>
+                        <allowempty>true</allowempty>
+                    </constraints>
+                    <control type="edit" format="string">
+                        <heading>30612</heading>
+                    </control>
+                </setting>
+                <setting id="stashdb_api_key" type="string" label="30614" help="30615">
+                    <level>0</level>
+                    <default/>
+                    <constraints>
+                        <allowempty>true</allowempty>
+                    </constraints>
+                    <control type="edit" format="string">
+                        <heading>30614</heading>
+                    </control>
+                </setting>
+            </group>
+            <group id="vod_export" label="30603">
+                <setting id="vod_library_dir" type="string" label="30616" help="30617">
+                    <level>0</level>
+                    <default>special://profile/addon_data/plugin.video.espn.iptv/vod</default>
+                    <constraints>
+                        <allowempty>true</allowempty>
+                    </constraints>
+                    <control type="edit" format="string">
+                        <heading>30616</heading>
+                    </control>
+                </setting>
+                <setting id="vod_auto_scan" type="boolean" label="30618" help="30619">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+            </group>
+        </category>
+
+        <!-- Category 6: PVR, IPTV Manager & Service -->
         <category id="pvr" label="30400" help="30401">
             <group id="iptv_manager" label="30402">
                 <setting id="iptv_enabled" type="boolean" label="30410" help="30411">

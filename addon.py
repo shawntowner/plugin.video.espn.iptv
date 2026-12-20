@@ -19,14 +19,15 @@ from resources.lib.kodi_bridge import (
     log,
     log_error,
     notify,
+    scan_video_library,
 )
-from resources.lib.sync import (
-    REPORT_FILENAME,
-    is_api_key_configured,
-    is_source_configured,
-    load_iptv_cache,
-    run_sync,
+from resources.lib.pipeline import (
+    is_iptv_configured,
+    is_sports_configured,
+    is_vod_configured,
+    run_full_sync,
 )
+from resources.lib.sync import REPORT_FILENAME, load_iptv_cache
 
 
 def _handle_iptv_channels(port: int) -> None:
@@ -81,33 +82,56 @@ def _handle_play(handle: int, channel_id: str) -> None:
 
 def _handle_refresh() -> None:
     config = load_config_from_kodi()
-    if not is_api_key_configured(config):
-        notify("Please enter your TheSportsDB v2 API key in settings first.", error=True)
-        get_addon().openSettings()
-        return
-    if not is_source_configured(config):
-        notify("Please configure your M3U playlist URL or file in settings first.", error=True)
+    if not (
+        is_sports_configured(config)
+        or is_iptv_configured(config)
+        or is_vod_configured(config)
+    ):
+        notify(
+            "Please configure at least one source in settings: a sports playlist with "
+            "TheSportsDB API key, an IPTV live TV playlist, or a VOD playlist.",
+            error=True,
+        )
         get_addon().openSettings()
         return
 
-    notify("Syncing today's sports schedules and checking IPTV channel health...")
+    notify("Syncing all configured sources (sports, IPTV, VOD)...")
     try:
-        result = run_sync(config, bypass_health_cache=True)
-        extra = ""
-        if result.health_checked_count > 0:
-            extra = f" • {result.health_healthy_count}/{result.health_checked_count} healthy"
-            if result.health_promoted_count > 0:
-                extra += f" ({result.health_promoted_count} upgraded)"
-        msg = (
-            f"Generated {len(result.matched_channels)} live channels "
-            f"({result.total_events} events scanned){extra}"
+        result = run_full_sync(
+            config, bypass_health_cache=True, scan_callback=scan_video_library
         )
+        parts = []
+        if result.sports_result is not None:
+            sr = result.sports_result
+            extra = ""
+            if sr.health_checked_count > 0:
+                extra = f" ({sr.health_healthy_count}/{sr.health_checked_count} healthy"
+                if sr.health_promoted_count > 0:
+                    extra += f", {sr.health_promoted_count} upgraded"
+                extra += ")"
+            parts.append(f"{len(sr.matched_channels)} sports channels{extra}")
+        if result.iptv_channels:
+            parts.append(f"{len(result.iptv_channels)} IPTV channels")
+        if result.vod_counts:
+            parts.append(
+                f"{result.vod_counts.get('movie', 0)} movies / "
+                f"{result.vod_counts.get('show', 0)} shows / "
+                f"{result.vod_counts.get('adult', 0)} adult exported to library"
+            )
+        msg = "Generated " + " • ".join(parts) if parts else "Sync completed"
+        if result.errors:
+            msg += f" ({len(result.errors)} non-fatal errors — see sync report)"
         log(msg)
         notify(msg)
         auto_configure_iptvsimple(config, notify_on_change=True)
     except Exception as exc:
         log_error(f"Manual refresh failed: {exc}")
         notify(f"Sync failed: {exc}", error=True)
+
+
+def _handle_rescan_library() -> None:
+    scan_video_library()
+    notify("Kodi video library scan started.")
 
 
 def _handle_configure_iptvsimple() -> None:
@@ -135,9 +159,10 @@ def _show_utility_menu(handle: int) -> None:
     """Minimal PVR utility menu when the user opens the add-on directly."""
     xbmcplugin.setPluginCategory(handle, "SportsDB Live Sports PVR")
     items = [
-        ("Refresh Channels & EPG Now", f"plugin://{ADDON_ID}/?action=refresh"),
+        ("Refresh Channels, EPG & VOD Now", f"plugin://{ADDON_ID}/?action=refresh"),
         ("View Last Sync & Match Report", f"plugin://{ADDON_ID}/?action=view_report"),
         ("Configure PVR IPTV Simple Client", f"plugin://{ADDON_ID}/?action=configure_iptvsimple"),
+        ("Rescan Video Library (VOD)", f"plugin://{ADDON_ID}/?action=rescan_library"),
         ("Open Add-on Settings", f"plugin://{ADDON_ID}/?action=settings"),
     ]
     for label, url in items:
@@ -177,6 +202,9 @@ def router(argv) -> None:
         return
     if action == "view_report":
         _handle_view_report()
+        return
+    if action == "rescan_library":
+        _handle_rescan_library()
         return
     if action == "settings":
         get_addon().openSettings()

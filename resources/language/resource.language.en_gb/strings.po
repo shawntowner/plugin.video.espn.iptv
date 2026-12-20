@@ -11,7 +11,7 @@ msgstr ""
 "Language: en_GB\n"
 
 msgctxt "#30100"
-msgid "Source Playlist"
+msgid "Sports Playlist & TheSportsDB"
 msgstr ""
 
 msgctxt "#30101"
@@ -19,7 +19,7 @@ msgid "Configure your TheSportsDB v2 API key and the M3U/M3U8 IPTV channel list 
 msgstr ""
 
 msgctxt "#30102"
-msgid "M3U / M3U8 Source"
+msgid "Sports Playlist (M3U / M3U8)"
 msgstr ""
 
 msgctxt "#30103"
@@ -431,11 +431,11 @@ msgid "Show Notification After Sync"
 msgstr ""
 
 msgctxt "#30430"
-msgid "Refresh Channels & EPG Now"
+msgid "Refresh Channels, EPG & VOD Now"
 msgstr ""
 
 msgctxt "#30431"
-msgid "Immediately fetch today's events, match IPTV channels, and regenerate M3U8 and XMLTV."
+msgid "Immediately sync all configured sources: sports schedules, IPTV channels with EPG, and VOD library export."
 msgstr ""
 
 msgctxt "#30432"
@@ -460,4 +460,112 @@ msgstr ""
 
 msgctxt "#30437"
 msgid "Automatically point PVR IPTV Simple Client to the generated channels.m3u8 and epg.xml after a sync. Files are always written to the add-on data folder."
+msgstr ""
+
+msgctxt "#30500"
+msgid "IPTV Live TV"
+msgstr ""
+
+msgctxt "#30501"
+msgid "Configure a separate IPTV channel playlist with cleaned names and an XMLTV EPG. Channels are merged with live sports channels in Kodi Live TV."
+msgstr ""
+
+msgctxt "#30502"
+msgid "IPTV Playlist"
+msgstr ""
+
+msgctxt "#30503"
+msgid "XMLTV EPG"
+msgstr ""
+
+msgctxt "#30510"
+msgid "Enable IPTV Live TV Channels"
+msgstr ""
+
+msgctxt "#30511"
+msgid "Include channels from a separate IPTV playlist in Kodi Live TV, with cleaned names and EPG data."
+msgstr ""
+
+msgctxt "#30512"
+msgid "Clean Channel Names"
+msgstr ""
+
+msgctxt "#30513"
+msgid "Strip region prefixes, quality tags, and pipe characters (e.g. 'US| ESPN HD' becomes 'ESPN'). EPG matching still uses the original tvg-id."
+msgstr ""
+
+msgctxt "#30514"
+msgid "EPG Source"
+msgstr ""
+
+msgctxt "#30515"
+msgid "Where to load the XMLTV EPG for IPTV channels from."
+msgstr ""
+
+msgctxt "#30516"
+msgid "EPG File or URL"
+msgstr ""
+
+msgctxt "#30517"
+msgid "Path or HTTP(S) URL of the XMLTV EPG file for your IPTV playlist. Channels are matched by tvg-id or normalized name."
+msgstr ""
+
+msgctxt "#30520"
+msgid "No EPG"
+msgstr ""
+
+msgctxt "#30600"
+msgid "VOD Library"
+msgstr ""
+
+msgctxt "#30601"
+msgid "Turn a VOD playlist into Kodi library content: movies and shows enriched with TMDB metadata, adult scenes with StashDB metadata, exported as .strm + .nfo folders."
+msgstr ""
+
+msgctxt "#30602"
+msgid "VOD Playlist & Metadata"
+msgstr ""
+
+msgctxt "#30603"
+msgid "Library Export"
+msgstr ""
+
+msgctxt "#30610"
+msgid "Enable VOD Library Export"
+msgstr ""
+
+msgctxt "#30611"
+msgid "Import VOD playlist entries into Kodi's movie, TV show, and video libraries as .strm shortcuts with metadata."
+msgstr ""
+
+msgctxt "#30612"
+msgid "TMDB API Key"
+msgstr ""
+
+msgctxt "#30613"
+msgid "API key from themoviedb.org used to fetch movie and TV show metadata (posters, plots, years)."
+msgstr ""
+
+msgctxt "#30614"
+msgid "StashDB App Key"
+msgstr ""
+
+msgctxt "#30615"
+msgid "App key from stashdb.org used to fetch adult scene metadata. Leave blank to skip adult metadata."
+msgstr ""
+
+msgctxt "#30616"
+msgid "Library Output Folder"
+msgstr ""
+
+msgctxt "#30617"
+msgid "Folder where Movies, TV Shows, and Adult .strm/.nfo files are generated. Defaults to the add-on data 'vod' folder; add it as a video source in Kodi's file manager so the library scanner imports it."
+msgstr ""
+
+msgctxt "#30618"
+msgid "Scan Video Library After Export"
+msgstr ""
+
+msgctxt "#30619"
+msgid "Run Kodi's video library scan after exporting VOD files so new items appear in Libraries."
 msgstr ""

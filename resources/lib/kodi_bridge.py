@@ -43,6 +43,11 @@ def notify(message: str, heading: str = "SportsDB Live Sports PVR", error: bool 
     xbmcgui.Dialog().notification(heading, message, icon, 4500)
 
 
+def scan_video_library() -> None:
+    """Trigger Kodi's video library scan so exported VOD .strm/.nfo files are imported."""
+    xbmc.executebuiltin("UpdateLibrary(video)")
+
+
 def _split_csv(value: str) -> List[str]:
     return [part.strip() for part in (value or "").split(",") if part.strip()]
 
@@ -62,6 +67,10 @@ def load_config_from_kodi(addon: Optional[xbmcaddon.Addon] = None) -> SyncConfig
     raw_m3u_file = ad.getSettingString("m3u_file")
     hc_timeout = ad.getSettingInt("health_check_timeout")
     hc_max_candidates = ad.getSettingInt("health_check_max_candidates")
+
+    iptv_epg_source_type = ad.getSettingInt("iptv_epg_source_type")
+    raw_iptv_epg_location = ad.getSettingString("iptv_epg_location").strip()
+    vod_library_dir = ad.getSettingString("vod_library_dir").strip()
 
     return SyncConfig(
         sportsdb_api_key=ad.getSettingString("sportsdb_api_key").strip(),
@@ -90,6 +99,27 @@ def load_config_from_kodi(addon: Optional[xbmcaddon.Addon] = None) -> SyncConfig
         health_check_skip_unhealthy=ad.getSettingBool("health_check_skip_unhealthy"),
         health_check_cache_minutes=max(0, ad.getSettingInt("health_check_cache_minutes")),
         iptv_manager_enabled=ad.getSettingBool("iptv_enabled"),
+        # IPTV live TV source (separate playlist + XMLTV EPG)
+        iptv_enabled=ad.getSettingBool("iptv_source_enabled"),
+        iptv_source_type=ad.getSettingInt("iptv_source_type"),
+        iptv_url=ad.getSettingString("iptv_url").strip(),
+        iptv_file=translate_path(ad.getSettingString("iptv_file")).strip(),
+        iptv_clean_names=ad.getSettingBool("iptv_clean_names"),
+        iptv_epg_source_type=iptv_epg_source_type,
+        iptv_epg_location=(
+            translate_path(raw_iptv_epg_location)
+            if iptv_epg_source_type == 1
+            else raw_iptv_epg_location
+        ),
+        # VOD source, metadata providers, and library export
+        vod_enabled=ad.getSettingBool("vod_enabled"),
+        vod_source_type=ad.getSettingInt("vod_source_type"),
+        vod_url=ad.getSettingString("vod_url").strip(),
+        vod_file=translate_path(ad.getSettingString("vod_file")).strip(),
+        tmdb_api_key=ad.getSettingString("tmdb_api_key").strip(),
+        stashdb_api_key=ad.getSettingString("stashdb_api_key").strip(),
+        vod_library_dir=translate_path(vod_library_dir) if vod_library_dir else "",
+        vod_auto_scan=ad.getSettingBool("vod_auto_scan"),
         # Output always goes to the add-on data folder so PVR IPTV Simple Client
         # can be pointed at a fixed, known location automatically.
         output_dir="",

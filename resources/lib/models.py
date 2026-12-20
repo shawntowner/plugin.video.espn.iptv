@@ -154,6 +154,73 @@ class MatchedEventChannel:
 
 
 @dataclass
+class VodMetadata:
+    """Normalized metadata for one VOD item, from TMDB (movies/shows) or StashDB (adult)."""
+
+    title: str = ""
+    overview: str = ""
+    year: str = ""
+    poster_url: str = ""
+    fanart_url: str = ""
+    genres: List[str] = field(default_factory=list)
+    studio: str = ""
+    external_id: str = ""
+    media_type: str = ""  # movie, tv, adult
+    # StashDB-specific fields
+    date: str = ""
+    performers: List[str] = field(default_factory=list)
+
+
+@dataclass
+class VodItem:
+    """A single VOD playlist entry, classified and optionally enriched with metadata."""
+
+    name: str
+    url: str
+    group_title: str = ""
+    tvg_logo: str = ""
+    category: str = "movie"  # movie, show, adult
+    metadata: Optional[VodMetadata] = None
+    season: int = 0
+    episode: int = 0
+    episode_title: str = ""
+
+    @property
+    def display_title(self) -> str:
+        return (self.metadata.title if self.metadata and self.metadata.title else "") or self.name
+
+
+@dataclass
+class IptvProgram:
+    """One XMLTV programme entry for a live IPTV channel."""
+
+    channel_id: str = ""
+    start: str = ""
+    stop: str = ""
+    title: str = ""
+    sub_title: str = ""
+    desc: str = ""
+    categories: List[str] = field(default_factory=list)
+    icon: str = ""
+
+
+@dataclass
+class IptvLiveChannel:
+    """A live IPTV playlist channel with a cleaned display name and matched EPG data."""
+
+    channel_id: str
+    name: str
+    url: str
+    original_name: str = ""
+    tvg_logo: str = ""
+    group_title: str = ""
+    chno: str = ""
+    kodi_props: Dict[str, str] = field(default_factory=dict)
+    vlc_opts: Dict[str, str] = field(default_factory=dict)
+    programmes: List[IptvProgram] = field(default_factory=list)
+
+
+@dataclass
 class SyncConfig:
     """Runtime configuration extracted from Kodi settings or CLI overrides."""
 
@@ -167,6 +234,25 @@ class SyncConfig:
         default_factory=lambda: ["VOD", "Movies", "Series", "XXX", "Adult", "24/7"]
     )
     m3u_cache_minutes: int = 60
+
+    # IPTV live TV source: separate playlist + optional XMLTV EPG
+    iptv_enabled: bool = False
+    iptv_source_type: int = 0  # 0=URL, 1=Local file
+    iptv_url: str = ""
+    iptv_file: str = ""
+    iptv_clean_names: bool = True
+    iptv_epg_source_type: int = 0  # 0=None, 1=Local file, 2=Remote URL
+    iptv_epg_location: str = ""
+
+    # VOD source, metadata providers, and Kodi library export
+    vod_enabled: bool = False
+    vod_source_type: int = 0  # 0=URL, 1=Local file
+    vod_url: str = ""
+    vod_file: str = ""
+    tmdb_api_key: str = ""
+    stashdb_api_key: str = ""
+    vod_library_dir: str = ""  # special:// or absolute path; default <addon_data>/vod
+    vod_auto_scan: bool = True
 
     enabled_leagues: List[str] = field(default_factory=list)
 
@@ -215,3 +301,18 @@ class SyncResult:
     health_healthy_count: int = 0
     health_promoted_count: int = 0
     thumbnails_generated_count: int = 0
+
+
+@dataclass
+class FullSyncResult:
+    """Outcome of the combined three-source sync (sports + IPTV live TV + VOD)."""
+
+    synced_at_utc: datetime
+    sports_result: Optional[SyncResult] = None
+    iptv_channels: List[IptvLiveChannel] = field(default_factory=list)
+    vod_counts: Dict[str, int] = field(default_factory=dict)  # movie/show/adult counts exported
+    errors: List[str] = field(default_factory=list)  # non-fatal per-source errors (IPTV/VOD)
+    m3u_output_path: Optional[str] = None
+    epg_output_path: Optional[str] = None
+    report_path: Optional[str] = None
+    library_scanned: bool = False

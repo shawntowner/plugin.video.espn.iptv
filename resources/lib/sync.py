@@ -226,11 +226,17 @@ def load_iptv_cache(
         except (OSError, ValueError):
             pass
 
-    if refresh_if_stale and is_source_configured(config) and is_api_key_configured(config):
-        run_sync(config)
-        if os.path.isfile(cache_path):
-            with open(cache_path, "r", encoding="utf-8") as f:
-                return json.load(f)
+    if refresh_if_stale:
+        # Lazy import to avoid a module cycle (pipeline imports this module).
+        # Refresh through the full three-source pipeline so the combined cache
+        # (sports + IPTV live TV) is regenerated, never a sports-only snapshot.
+        from .pipeline import any_source_configured, run_full_sync
+
+        if any_source_configured(config):
+            run_full_sync(config, include_vod=False)
+            if os.path.isfile(cache_path):
+                with open(cache_path, "r", encoding="utf-8") as f:
+                    return json.load(f)
 
     return {
         "channels": {"version": 1, "streams": []},

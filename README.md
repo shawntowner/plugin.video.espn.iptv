@@ -1,13 +1,21 @@
-# SportsDB Live Sports PVR (`plugin.video.espn.iptv`)
+# IPTV Suite PVR (`plugin.video.espn.iptv`)
 
-A Kodi add-on (Kodi 19 Matrix / 20 Nexus / 21 Omega / 22 Piers) that queries **TheSportsDB v2 API** (league schedules, daily TV broadcast listings, and live scores), matches today's sporting events against your IPTV M3U/M3U8 channel list, and dynamically generates **Live TV channels + XMLTV EPG** for Kodi PVR via both **PVR IPTV Simple Client** (`pvr.iptvsimple`) and **IPTV Manager** (`service.iptv.manager`).
+A Kodi add-on (Kodi 19 Matrix / 20 Nexus / 21 Omega / 22 Piers) that combines **three separate playlist sources** into one unified Kodi setup:
 
-> **Zero required external Python dependencies:** Runs on Python 3 standard library modules (`urllib`, `json`, `socket`, `xml`, `zlib`, `concurrent.futures`), and optionally accelerates image compositing when Kodi's `script.module.pil` (Pillow) is installed.
-> **Requires a paid TheSportsDB v2 API key** (passed via the `X-API-KEY` HTTP header).
+| Source | What it does | Where content appears |
+|---|---|---|
+| **Sports playlist** | Fetches today's sporting events from **TheSportsDB v2 API**, matches broadcasts against your sports M3U/M3U8 playlist (with stream health checking and dual-team thumbnails), and generates live channels + XMLTV EPG | Kodi Live TV / PVR |
+| **IPTV playlist** | Imports your regular IPTV channel playlist, cleans channel names into TV-style names (strips region prefixes, quality tags, and pipes — `US| ESPN HD` → `ESPN`), and merges an **XMLTV EPG** (local file or URL), matched by `tvg-id` or normalized name | Kodi Live TV / PVR |
+| **VOD playlist** | Imports VOD entries, classifies them into **Movies / Shows / Adult**, enriches them with **TMDB** (movies & shows) and **StashDB** (adult) metadata, and exports them as **`.strm` + `.nfo`** folders that Kodi's library scanner imports | Movies, TV Shows, and Videos libraries |
+
+Sports and IPTV channels are merged into a **single `channels.m3u8` + `epg.xml`** served to **PVR IPTV Simple Client** (`pvr.iptvsimple`) and **IPTV Manager** (`service.iptv.manager`). VOD items are written to a library folder (default: the add-on data `vod/` folder) and Kodi's video library is rescanned automatically.
+
+> **Zero required external Python dependencies:** Runs on Python 3 standard library modules, and optionally accelerates image compositing when Kodi's `script.module.pil` (Pillow) is installed.
+> **Optional API keys:** TheSportsDB v2 (sports), TMDB (movie/show metadata), and a free StashDB app key (adult metadata).
 
 ---
 
-## Supported Sports & Leagues
+## Source 1: Live Sports (TheSportsDB)
 
 All leagues are enabled by default and individually toggleable in add-on settings (all powered by TheSportsDB v2 API):
 
@@ -30,28 +38,69 @@ All requests authenticate with `X-API-KEY: <your_api_key>` against `https://www.
 - `GET /list/teams/{idLeague}` — lazy team badge lookup when schedule records omit home/away badges
 - `GET /all/leagues` — lazy lookup for leagues without a static ID (e.g. NCAAW)
 
+### Matching, Naming & Health Checking
+
+- **Detailed Channel Listings**: Channels default to `Team vs Team at Time on Date at Location` in local time, with compact formats still selectable in settings.
+- **Dual-Team Matchup Thumbnails**: Automatically downloads and caches both teams' badges, compositing them side-by-side onto a styled 16:9 `"VS"` matchup graphic (`thumbs/matchups/`).
+- **Channel Health Checker**: Probes top-ranked candidate streams to verify HTTP reachability, validate HLS variants & live segments or MPEG-TS sync bytes, and automatically promote healthy/higher-quality feeds over dead or sluggish ones.
+- **Curated Broadcast Network Rules**: Maps TheSportsDB broadcasters against normalized IPTV channel names while preventing false positives (`ESPN` ≠ `ESPN2`/`ESPNU`, `FOX` ≠ `Fox News`/`FS1`, `NBC` ≠ `MSNBC`/`CNBC`, etc.).
+- **Custom Overrides (`aliases.json`)**: An editable `aliases.json` is created in Kodi's `addon_data/plugin.video.espn.iptv/` folder on first run.
+
 ---
 
-## Channel Appearance, Dual-Team Thumbnails & Health Checker
+## Source 2: IPTV Live TV Channels
 
-- **Detailed Channel Listings**: Channels default to `Team vs Team (or Event Name) at Time on Date at Location` in local time (e.g. `Los Angeles Lakers vs Boston Celtics at 7:30 PM EST on Dec 19, 2026 at TD Garden (Boston, United States)`), with compact formats still selectable in settings.
-- **Dual-Team Matchup Thumbnails**: Automatically downloads and caches both teams' badges, compositing them side-by-side onto a styled 16:9 `"VS"` matchup graphic (`thumbs/matchups/`) using Pillow (`script.module.pil`) when installed or a built-in pure-Python PNG compositor fallback.
-- **Channel Health Checker**: Probes top-ranked candidate streams (respecting per-host concurrency limits and caching) to verify HTTP reachability, reject HTML/error pages, validate HLS variants & live segments (extracting actual resolution, FPS, and bitrate) or MPEG-TS sync bytes, and automatically promote healthy/higher-quality feeds over dead or sluggish ones.
+Configure a **separate IPTV playlist** (URL or local file) under **IPTV Live TV** in settings:
+
+- **Name cleaning** (toggleable): strips region prefixes (`US|`, `UK:`), quality/codec tags (`HD`, `FHD`, `4K`, `60FPS`...), and pipe separators, so `US| ESPN FHD 60FPS` becomes `ESPN` and `UK: Sky Sports | UHD` becomes `Sky Sports`.
+- **XMLTV EPG** (optional): point **EPG Source** at a local XMLTV file or remote URL. Channels are matched to EPG data by `tvg-id` first, then by normalized/display name. Matched programmes are merged into the combined `epg.xml` and IPTV Manager EPG payload.
+- Original `tvg-id`, logos, channel numbers, groups, `#KODIPROP` and `#EXTVLCOPT` options are preserved.
 
 ---
 
-## How Matching Works
+## Source 3: VOD Library Export
 
-1. **Direct Event / Matchup Channels** *(highest priority when enabled)*: Detects dedicated sports/PPV/League Pass channels whose names include both teams (e.g. `NBA 04: Los Angeles Lakers vs Boston Celtics`) or tournament/GP name.
-2. **Curated Broadcast Network Rules**: Maps TheSportsDB's TV broadcast networks (`strChannel` / `strTVStation`) against normalized IPTV channel names while preventing false positives:
-   - `ESPN` will **not** match `ESPN2`, `ESPNU`, `ESPNews`, or `ESPN+`.
-   - `FOX` will **not** match `Fox News`, `FS1`, or `FS2`.
-   - `NBC` will **not** match `MSNBC`, `CNBC`, or `NBC Sports`.
-   - `USA Network` will **not** match country prefixes like `US| ESPN`.
-   - `TNT` (US) and `TNT Sports 1-4` (UK) are kept distinct.
-3. **Quality & Region Ranking**: Automatically prefers higher-quality streams (`4K/UHD` > `FHD/1080p` > `HD/720p` > `SD`, with `60fps`/`RAW` bonus and `BACKUP` penalty) and your preferred region order (`US,CA,UK`).
-4. **Dedicated Team Channels**: Falls back to league/team channels (e.g. `NBA Teams: Boston Celtics`) when no national broadcast matches.
-5. **Custom Overrides (`aliases.json`)**: On first run, an editable `aliases.json` is created in Kodi's `addon_data/plugin.video.espn.iptv/` folder so you can map any custom IPTV channel naming convention to a SportsDB broadcaster name.
+Configure a **separate VOD playlist** under **VOD Library** in settings:
+
+1. **Classification** by `group-title` keywords: `Movies`/`Films`/`VOD` → Movies, `Series`/`Shows`/`TV` → TV Shows, `XXX`/`Adult`/`Porn` → Adult.
+2. **Metadata enrichment**:
+   - Movies & shows: **TMDB** search (enter your free TMDB API key) fills title, plot, year, genres, poster, and fanart.
+   - Adult: **StashDB** (public `stashdb.org` GraphQL API — register for a free app key) fills title, details, date, cover image, studio, and performers.
+   - Without keys, items are still exported using playlist names.
+3. **Library export** as `.strm` shortcuts + `.nfo` metadata + downloaded artwork:
+   ```
+   <Library Folder>/
+   ├── Movies/Great Movie (2020)/Great Movie.strm, Great Movie.nfo, poster.jpg, fanart.jpg
+   ├── TV Shows/Great Show/tvshow.nfo
+   │   └── Season 01/S01E02 - ....strm, S01E02 - ....nfo
+   └── Adult/Scene Title/Scene Title.strm, Scene Title.nfo, poster.jpg
+   ```
+4. **Library scan**: after export, Kodi's video library is rescanned (`UpdateLibrary(video)`) so items appear in Libraries. A `.iptv_suite_manifest.json` tracks generated files so re-exports only remove stale items it created.
+
+> **Important:** Add the **Library Output Folder** (default `special://profile/addon_data/plugin.video.espn.iptv/vod`) as a video source in Kodi (**Settings → File Manager → Add source**, or right-click in Files) and set its content type so the library scanner imports the `.strm`/`.nfo` files.
+
+---
+
+## Combined PVR Output
+
+After any sync, the add-on writes to `special://profile/addon_data/plugin.video.espn.iptv/`:
+
+- **`channels.m3u8`** — sports channels + cleaned IPTV channels in one playlist
+- **`epg.xml`** — sports programmes + IPTV XMLTV programmes in one XMLTV document
+- **`iptv_manager_cache.json`** — combined channels/EPG/stream map for IPTV Manager and the playback proxy
+- **`match_report.txt`** — combined sync report (matched sports channels, IPTV channel/EPG counts, VOD export counts, errors)
+
+### Integrate with IPTV Manager (`service.iptv.manager`)
+1. Install `service.iptv.manager` in Kodi.
+2. Ensure **Enable IPTV Manager Integration** is turned on in settings.
+3. Open **IPTV Manager → Channels → Refresh channels and guide now**. IPTV Manager queries `plugin://plugin.video.espn.iptv/iptv/channels` and `plugin://plugin.video.espn.iptv/iptv/epg` and merges all live channels into your PVR guide.
+
+### Integrate with PVR IPTV Simple Client (`pvr.iptvsimple`)
+1. Run **Refresh Channels, EPG & VOD Now** (the background service also refreshes automatically).
+2. The add-on **automatically points PVR IPTV Simple Client** at the generated files (disable via **Auto-configure PVR IPTV Simple Client** if unwanted):
+   - **M3U Play List Path**: `channels.m3u8`
+   - **XMLTV Path**: `epg.xml`
+3. If you prefer manual setup, click **Configure PVR IPTV Simple Client** in the add-on or enter the two paths above in `pvr.iptvsimple` → Configure. Restart Kodi if channels don't appear.
 
 ---
 
@@ -63,55 +112,37 @@ The add-on is published as a Kodi repository at:
 `https://shawntowner.github.io/plugin.video.espn.iptv/`
 
 One-time setup (File Manager source — recommended):
-1. In Kodi: **Settings → File Manager → Add source** → enter
-   `https://shawntowner.github.io/plugin.video.espn.iptv/` and name it e.g. `ShawnTowner`.
+1. In Kodi: **Settings → File Manager → Add source** → enter `https://shawntowner.github.io/plugin.video.espn.iptv/` and name it e.g. `ShawnTowner`.
 2. In Kodi: **Add-ons → Install from zip file → ShawnTowner → `repository.shawntowner-1.0.1.zip`**.
-3. Then **Add-ons → Install from repository → ShawnTowner Kodi Repository →
-   Video add-ons → SportsDB Live Sports PVR → Install**.
+3. Then **Add-ons → Install from repository → ShawnTowner Kodi Repository → Video add-ons → IPTV Suite PVR → Install**.
 
-To publish a new version: bump `version` in `addon.xml`, then run
-`python3 scripts/publish_repo.py`, commit the regenerated `docs/`, and push.
-Kodi will offer the update automatically.
+To publish a new version: bump `version` in `addon.xml`, then run `python3 scripts/publish_repo.py`, commit the regenerated `docs/`, and push. Kodi will offer the update automatically.
 
 ### Option B: Manual zip install
-
-1. Build the installable `.zip` (or use the prebuilt zip in `dist/`):
+1. Build the installable `.zip` (or use a prebuilt zip in `dist/`):
    ```bash
    python3 scripts/build_zip.py
    ```
-2. In Kodi: **Add-ons → Install from zip file** → select `dist/plugin.video.espn.iptv-2.1.0.zip`.
-3. Open **SportsDB Live Sports PVR → Configure**:
-   - **TheSportsDB v2 API**: Enter your **TheSportsDB API Key (`X-API-KEY`)**.
-   - **Source Playlist**: Choose **Remote URL** or **Local File** and point to your `.m3u` / `.m3u8` playlist.
-   - **Leagues**: Toggle any leagues you want included.
-   - **PVR & Integration**: Click **Refresh Channels & EPG Now**.
-
-### Option A: Integrate with IPTV Manager (`service.iptv.manager`)
-1. Install `service.iptv.manager` in Kodi.
-2. Ensure **Enable IPTV Manager Integration** is turned on in SportsDB Live Sports PVR settings.
-3. Open **IPTV Manager → Channels → Refresh channels and guide now**.
-   IPTV Manager automatically queries `plugin://plugin.video.espn.iptv/iptv/channels` and `plugin://plugin.video.espn.iptv/iptv/epg` over its local TCP socket and merges the live sports channels into your PVR guide.
-
-### Option B: Direct PVR IPTV Simple Client (`pvr.iptvsimple`)
-1. Run **Refresh Channels & EPG Now** (the background service also refreshes automatically every 60 minutes).
-2. The add-on **automatically points PVR IPTV Simple Client** at the generated files (disable via **Auto-configure PVR IPTV Simple Client** in settings if unwanted). Files are always written to `special://profile/addon_data/plugin.video.espn.iptv/`:
-   - **M3U Play List Path**: `channels.m3u8`
-   - **XMLTV Path**: `epg.xml`
-3. If you prefer manual setup, click **Configure PVR IPTV Simple Client** in the add-on or enter the two paths above in `pvr.iptvsimple` → Configure. Restart Kodi if channels don't appear.
+2. In Kodi: **Add-ons → Install from zip file** → select the built zip.
+3. Open **IPTV Suite PVR → Configure** and set up whichever sources you want:
+   - **Sports Playlist & TheSportsDB**: TheSportsDB v2 API key + sports M3U playlist + leagues.
+   - **IPTV Live TV**: IPTV playlist + optional XMLTV EPG.
+   - **VOD Library**: VOD playlist + TMDB/StashDB keys + library output folder.
+   - Then click **Refresh Channels, EPG & VOD Now**.
 
 ### Diagnostics
-Open **View Last Sync & Match Report** inside the add-on (or read `match_report.txt` in `addon_data`) to see every matched channel, match score, source IPTV channel, and any unmatched events with their SportsDB broadcast names.
+Open **View Last Sync & Match Report** inside the add-on (or read `match_report.txt` in `addon_data`) for the combined sync report.
 
 ---
 
 ## Testing Outside Kodi (CLI & Unit Tests)
 
-Run the offline unit & integration test suite:
+Run the offline unit & integration test suite (90 tests):
 ```bash
 python3 -m unittest discover -s tests -v
 ```
 
-Test against a real M3U file or URL directly from the terminal:
+Test the sports sync against a real M3U file or URL directly from the terminal:
 ```bash
 python3 scripts/cli_sync.py --api-key YOUR_V2_KEY --m3u-file /path/to/playlist.m3u8 --output-dir ./out
 # or using environment variable:

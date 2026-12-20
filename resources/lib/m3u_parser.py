@@ -154,8 +154,13 @@ def parse_m3u_content(
     content: str,
     include_groups: Optional[List[str]] = None,
     exclude_groups: Optional[List[str]] = None,
+    allow_vod_urls: bool = False,
 ) -> List[IPTVChannel]:
-    """Parse raw M3U/M3U8 text into filtered and normalized IPTVChannel objects."""
+    """Parse raw M3U/M3U8 text into filtered and normalized IPTVChannel objects.
+
+    When allow_vod_urls is True, stream URLs containing '/movie/' or '/series/' are
+    kept (needed for VOD playlists, which would otherwise be filtered out).
+    """
     inc = [g.strip().lower() for g in (include_groups or []) if g.strip()]
     exc = [g.strip().lower() for g in (exclude_groups or []) if g.strip()]
 
@@ -224,7 +229,7 @@ def parse_m3u_content(
             continue
 
         # Skip obvious non-live movie/VOD URLs if group didn't catch them
-        if "/movie/" in url.lower() or "/series/" in url.lower():
+        if not allow_vod_urls and ("/movie/" in url.lower() or "/series/" in url.lower()):
             pending_attrs = None
             continue
 
