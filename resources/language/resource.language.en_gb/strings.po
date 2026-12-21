@@ -439,7 +439,7 @@ msgid "Refresh Channels, EPG & VOD Now"
 msgstr ""
 
 msgctxt "#30431"
-msgid "Immediately sync all configured sources: sports schedules, IPTV channels with EPG, and VOD library export."
+msgid "Immediately sync sports schedules and the metadata-matched VOD library export."
 msgstr ""
 
 msgctxt "#30432"
@@ -447,7 +447,7 @@ msgid "Configure PVR IPTV Simple Client"
 msgstr ""
 
 msgctxt "#30433"
-msgid "Point PVR IPTV Simple Client directly to this add-on's generated channels.m3u8 and epg.xml."
+msgid "Merge this add-on's sports groups and channels into existing IPTV Simple Client playlists, or create a config when none exists."
 msgstr ""
 
 msgctxt "#30434"
@@ -463,59 +463,7 @@ msgid "Auto-configure PVR IPTV Simple Client"
 msgstr ""
 
 msgctxt "#30437"
-msgid "Automatically point PVR IPTV Simple Client to the generated channels.m3u8 and epg.xml after a sync. Files are always written to the add-on data folder."
-msgstr ""
-
-msgctxt "#30500"
-msgid "IPTV Live TV"
-msgstr ""
-
-msgctxt "#30501"
-msgid "Configure a separate IPTV channel playlist with cleaned names and an XMLTV EPG. Channels are merged with live sports channels in Kodi Live TV."
-msgstr ""
-
-msgctxt "#30502"
-msgid "IPTV Playlist"
-msgstr ""
-
-msgctxt "#30503"
-msgid "XMLTV EPG"
-msgstr ""
-
-msgctxt "#30510"
-msgid "Enable IPTV Live TV Channels"
-msgstr ""
-
-msgctxt "#30511"
-msgid "Include channels from a separate IPTV playlist in Kodi Live TV, with cleaned names and EPG data."
-msgstr ""
-
-msgctxt "#30512"
-msgid "Clean Channel Names"
-msgstr ""
-
-msgctxt "#30513"
-msgid "Strip region prefixes, quality tags, and pipe characters (e.g. 'US| ESPN HD' becomes 'ESPN'). EPG matching still uses the original tvg-id."
-msgstr ""
-
-msgctxt "#30514"
-msgid "EPG Source"
-msgstr ""
-
-msgctxt "#30515"
-msgid "Where to load the XMLTV EPG for IPTV channels from."
-msgstr ""
-
-msgctxt "#30516"
-msgid "EPG File or URL"
-msgstr ""
-
-msgctxt "#30517"
-msgid "Path or HTTP(S) URL of the XMLTV EPG file for your IPTV playlist. Channels are matched by tvg-id or normalized name."
-msgstr ""
-
-msgctxt "#30520"
-msgid "No EPG"
+msgid "Automatically merge sports channels into existing IPTV Simple Client playlists after a sync, preserving their original channels. Merged files are written to the add-on data folder."
 msgstr ""
 
 msgctxt "#30600"
@@ -523,7 +471,7 @@ msgid "VOD Library"
 msgstr ""
 
 msgctxt "#30601"
-msgid "Turn a VOD playlist into Kodi library content: movies and shows enriched with TMDB metadata, adult scenes with StashDB metadata, exported as .strm + .nfo folders."
+msgid "Turn the newest 150 VOD playlist entries into Kodi library content: TMDB-matched movies and StashDB-matched adult scenes, exported as .strm + .nfo folders. TV shows and unmatched items are skipped."
 msgstr ""
 
 msgctxt "#30602"
@@ -539,7 +487,7 @@ msgid "Enable VOD Library Export"
 msgstr ""
 
 msgctxt "#30611"
-msgid "Import VOD playlist entries into Kodi's movie, TV show, and video libraries as .strm shortcuts with metadata."
+msgid "Import metadata-matched VOD movies and adult scenes into Kodi's movie and video libraries as .strm shortcuts. TV shows and unmatched items are not exported."
 msgstr ""
 
 msgctxt "#30612"
@@ -547,7 +495,7 @@ msgid "TMDB API Key"
 msgstr ""
 
 msgctxt "#30613"
-msgid "API key from themoviedb.org used to fetch movie and TV show metadata (posters, plots, years)."
+msgid "API key from themoviedb.org used to fetch movie metadata (posters, plots, years). Movies without a match are skipped."
 msgstr ""
 
 msgctxt "#30614"
@@ -555,7 +503,7 @@ msgid "StashDB App Key"
 msgstr ""
 
 msgctxt "#30615"
-msgid "App key from stashdb.org used to fetch adult scene metadata. Leave blank to skip adult metadata."
+msgid "App key from stashdb.org used to fetch adult scene metadata. Adult items without a StashDB match are skipped."
 msgstr ""
 
 msgctxt "#30616"
@@ -563,7 +511,7 @@ msgid "Library Output Folder"
 msgstr ""
 
 msgctxt "#30617"
-msgid "Folder where Movies, TV Shows, and Adult .strm/.nfo files are generated. Defaults to the add-on data 'vod' folder; add it as a video source in Kodi's file manager so the library scanner imports it."
+msgid "Folder where metadata-matched Movies and Adult .strm/.nfo files are generated. Defaults to the add-on data 'vod' folder; add it as a video source in Kodi's file manager so the library scanner imports it."
 msgstr ""
 
 msgctxt "#30618"

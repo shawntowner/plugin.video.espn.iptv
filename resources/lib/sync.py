@@ -236,18 +236,12 @@ def load_iptv_cache(
 
     if refresh_if_stale:
         # Lazy import to avoid a module cycle (pipeline imports this module).
-        # Refresh through the full three-source pipeline so the combined cache
-        # (sports + IPTV live TV) is regenerated, never a sports-only snapshot.
-        # Sports-only configurations keep the direct run_sync path.
-        from .pipeline import (
-            any_source_configured,
-            is_iptv_configured,
-            is_vod_configured,
-            run_full_sync,
-        )
+        # Refresh through the full pipeline when VOD is enabled so the sports
+        # cache and library stay in sync. Sports-only setups use run_sync directly.
+        from .pipeline import any_source_configured, is_vod_configured, run_full_sync
 
         if any_source_configured(config):
-            if is_iptv_configured(config) or is_vod_configured(config):
+            if is_vod_configured(config):
                 run_full_sync(config, include_vod=False, on_generated=on_generated)
             else:
                 run_sync(config, on_generated=on_generated)

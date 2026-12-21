@@ -753,103 +753,142 @@ class TestEndToEndSyncAndAddonRouter(unittest.TestCase):
 
 
 class TestIptvSimpleAutoConfig(unittest.TestCase):
-    def test_configure_once_then_noop_and_multiinstance_copy(self) -> None:
-        """First sync configures pvr.iptvsimple; later syncs are no-ops."""
+    def _load_bridge(self, pvr_profile: str, pvr_settings: dict):
+        class FakePvrAddon:
+            def __init__(self, _addon_id):
+                pass
+
+            def setSetting(self, key, value):
+                pvr_settings[key] = value
+
+            def getSetting(self, key):
+                return pvr_settings.get(key, "")
+
+            def getAddonInfo(self, key):
+                return pvr_profile if key == "profile" else "pvr.iptvsimple"
+
+        fake_xbmc = types.ModuleType("xbmc")
+        fake_xbmc.LOGINFO = 1
+        fake_xbmc.LOGERROR = 3
+        fake_xbmc.log = lambda *_a, **_kw: None
+        fake_xbmc.getCondVisibility = lambda _c: True
+        fake_xbmc.executebuiltin = lambda _command: None
+        fake_xbmcaddon = types.ModuleType("xbmcaddon")
+        fake_xbmcaddon.Addon = FakePvrAddon
+        fake_xbmcgui = types.ModuleType("xbmcgui")
+        fake_xbmcgui.NOTIFICATION_INFO = "info"
+        fake_xbmcgui.NOTIFICATION_ERROR = "error"
+        fake_xbmcvfs = types.ModuleType("xbmcvfs")
+        fake_xbmcvfs.translatePath = lambda p: p
+
+        saved = {}
+        for name, mod in [
+            ("xbmc", fake_xbmc),
+            ("xbmcaddon", fake_xbmcaddon),
+            ("xbmcgui", fake_xbmcgui),
+            ("xbmcvfs", fake_xbmcvfs),
+        ]:
+            saved[name] = sys.modules.get(name)
+            sys.modules[name] = mod
+        sys.modules.pop("resources.lib.kodi_bridge", None)
+        import resources.lib.kodi_bridge as kb
+        return kb, saved
+
+    def _restore_bridge(self, saved: dict) -> None:
+        sys.modules.pop("resources.lib.kodi_bridge", None)
+        for name, prev in saved.items():
+            if prev is None:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = prev
+
+    def test_existing_instance_is_merged_and_refreshed(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             addon_data = os.path.join(tmpdir, "addon_data")
             pvr_profile = os.path.join(tmpdir, "pvr_profile")
             os.makedirs(addon_data)
             os.makedirs(pvr_profile)
+            generated_m3u = os.path.join(addon_data, "channels.m3u8")
+            generated_epg = os.path.join(addon_data, "epg.xml")
+            original_m3u = os.path.join(tmpdir, "original.m3u")
+            original_epg = os.path.join(tmpdir, "original.xml")
+            with open(original_m3u, "w", encoding="utf-8") as f:
+                f.write('#EXTM3U\n#EXTINF:-1 tvg-id="old" group-title="News",Old News\nhttp://old\n')
+            with open(original_epg, "w", encoding="utf-8") as f:
+                f.write('<tv><channel id="old"><display-name>Old News</display-name></channel><programme channel="old" start="20260101000000 +0000"><title>Old programme</title></programme></tv>')
+            with open(generated_m3u, "w", encoding="utf-8") as f:
+                f.write('#EXTM3U\n#EXTINF:-1 tvg-id="sports_1" group-title="Live Sports;NBA",Sports Game\nhttp://sports\n')
+            with open(generated_epg, "w", encoding="utf-8") as f:
+                f.write('<tv><channel id="sports_1"><display-name>Sports Game</display-name></channel><programme channel="sports_1" start="20260102000000 +0000"><title>Sports programme</title></programme></tv>')
 
-            pvr_settings = {}
+            instance_xml = os.path.join(pvr_profile, "instance-settings-1.xml")
+            with open(instance_xml, "w", encoding="utf-8") as f:
+                f.write(f'''<settings version="1"><section id="pvr.iptvsimple"><group id="general">
+                <setting id="m3uPath" type="string"><value>{original_m3u}</value></setting>
+                <setting id="epgPath" type="string"><value>{original_epg}</value></setting>
+                <setting id="otherSetting" type="string"><value>keep-me</value></setting>
+                </group></section></settings>''')
 
-            class FakePvrAddon:
-                def __init__(self, _addon_id):
-                    pass
-
-                def setSetting(self, key, value):
-                    pvr_settings[key] = value
-                    # Emulate Kodi persisting settings.xml in the addon profile
-                    with open(os.path.join(pvr_profile, "settings.xml"), "w", encoding="utf-8") as f:
-                        f.write(json.dumps(pvr_settings))
-
-                def getSetting(self, key):
-                    return pvr_settings.get(key, "")
-
-                def getAddonInfo(self, key):
-                    return pvr_profile if key == "profile" else "pvr.iptvsimple"
-
-            fake_xbmc = types.ModuleType("xbmc")
-            fake_xbmc.LOGINFO = 1
-            fake_xbmc.LOGERROR = 3
-            fake_xbmc.log = lambda *_a, **_kw: None
-            fake_xbmc.getCondVisibility = lambda _c: True
-
-            fake_xbmcaddon = types.ModuleType("xbmcaddon")
-            fake_xbmcaddon.Addon = FakePvrAddon
-
-            fake_xbmcgui = types.ModuleType("xbmcgui")
-            fake_xbmcgui.NOTIFICATION_INFO = "info"
-            fake_xbmcgui.NOTIFICATION_ERROR = "error"
-
-            fake_xbmcvfs = types.ModuleType("xbmcvfs")
-            fake_xbmcvfs.translatePath = lambda p: p
-
-            saved = {}
-            for name, mod in [
-                ("xbmc", fake_xbmc),
-                ("xbmcaddon", fake_xbmcaddon),
-                ("xbmcgui", fake_xbmcgui),
-                ("xbmcvfs", fake_xbmcvfs),
-            ]:
-                saved[name] = sys.modules.get(name)
-                sys.modules[name] = mod
-            sys.modules.pop("resources.lib.kodi_bridge", None)
-
+            kb, saved = self._load_bridge(pvr_profile, {})
             try:
-                import resources.lib.kodi_bridge as kb
-
-                # Pre-existing second PVR instance (Kodi 20+ multi-instance)
-                instance_xml = os.path.join(pvr_profile, "instance-1.xml")
-                with open(instance_xml, "w", encoding="utf-8") as f:
-                    f.write("<settings><setting>old</setting></settings>")
-
-                cfg = SyncConfig(addon_data_dir=addon_data)
-                ok, changed, _msg = kb.ensure_iptvsimple_configured(cfg)
+                cfg = SyncConfig(addon_data_dir=addon_data, output_dir=addon_data)
+                ok, changed, _message = kb.ensure_iptvsimple_configured(cfg)
                 self.assertTrue(ok)
                 self.assertTrue(changed)
+                merged_m3u = kb.read_setting(instance_xml, "m3uPath")
+                merged_epg = kb.read_setting(instance_xml, "epgPath")
+                self.assertNotEqual(merged_m3u, original_m3u)
+                self.assertEqual(kb.read_setting(instance_xml, "otherSetting"), "keep-me")
+                with open(original_m3u, encoding="utf-8") as f:
+                    self.assertIn("Old News", f.read())
+                with open(merged_m3u, encoding="utf-8") as f:
+                    merged_text = f.read()
+                self.assertIn("Old News", merged_text)
+                self.assertIn("Sports Game", merged_text)
+                with open(merged_epg, encoding="utf-8") as f:
+                    merged_epg_text = f.read()
+                self.assertIn("Old programme", merged_epg_text)
+                self.assertIn("Sports programme", merged_epg_text)
 
-                expected_m3u = os.path.join(addon_data, "channels.m3u8")
-                expected_epg = os.path.join(addon_data, "epg.xml")
-                self.assertEqual(pvr_settings.get("m3uPath"), expected_m3u)
-                self.assertEqual(pvr_settings.get("epgPath"), expected_epg)
-                self.assertEqual(pvr_settings.get("m3uPathType"), "0")
-                self.assertEqual(pvr_settings.get("epgPathType"), "0")
+                # An unchanged second pass is a no-op.
+                ok, changed, _message = kb.ensure_iptvsimple_configured(cfg)
+                self.assertTrue(ok)
+                self.assertFalse(changed)
 
-                # Multi-instance file mirrored from settings.xml
-                with open(instance_xml, "r", encoding="utf-8") as f:
-                    self.assertEqual(f.read(), json.dumps(pvr_settings))
-
-                # Marker written so later syncs skip reconfiguration
-                self.assertTrue(
-                    os.path.isfile(os.path.join(addon_data, "iptvsimple_config.json"))
-                )
-
-                ok2, changed2, _m2 = kb.ensure_iptvsimple_configured(cfg)
-                self.assertTrue(ok2)
-                self.assertFalse(changed2)
-
-                # Manual configure action forces reapplication
-                ok3, changed3, _m3 = kb.ensure_iptvsimple_configured(cfg, force=True)
-                self.assertTrue(ok3)
-                self.assertTrue(changed3)
+                # A later sports refresh updates the merged copy, not the original.
+                with open(generated_m3u, "a", encoding="utf-8") as f:
+                    f.write('#EXTINF:-1 tvg-id="sports_2" group-title="Live Sports;NFL",Second Game\nhttp://sports2\n')
+                ok, changed, _message = kb.ensure_iptvsimple_configured(cfg)
+                self.assertTrue(ok)
+                self.assertTrue(changed)
+                with open(merged_m3u, encoding="utf-8") as f:
+                    refreshed = f.read()
+                self.assertEqual(refreshed.count("Sports Game"), 1)
+                self.assertIn("Second Game", refreshed)
+                self.assertIn("Old News", refreshed)
             finally:
-                sys.modules.pop("resources.lib.kodi_bridge", None)
-                for name, prev in saved.items():
-                    if prev is None:
-                        sys.modules.pop(name, None)
-                    else:
-                        sys.modules[name] = prev
+                self._restore_bridge(saved)
+
+    def test_creates_default_config_when_none_exists(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            addon_data = os.path.join(tmpdir, "addon_data")
+            pvr_profile = os.path.join(tmpdir, "pvr_profile")
+            os.makedirs(addon_data)
+            os.makedirs(pvr_profile)
+            pvr_settings = {}
+            kb, saved = self._load_bridge(pvr_profile, pvr_settings)
+            try:
+                cfg = SyncConfig(addon_data_dir=addon_data, output_dir=addon_data)
+                ok, changed, _message = kb.ensure_iptvsimple_configured(cfg)
+                self.assertTrue(ok)
+                self.assertTrue(changed)
+                self.assertEqual(pvr_settings["m3uPath"], os.path.join(addon_data, "channels.m3u8"))
+                self.assertEqual(pvr_settings["epgPath"], os.path.join(addon_data, "epg.xml"))
+                ok, changed, _message = kb.ensure_iptvsimple_configured(cfg)
+                self.assertTrue(ok)
+                self.assertFalse(changed)
+            finally:
+                self._restore_bridge(saved)
 
 
 def _make_solid_png(width: int, height: int, rgba_tuple: tuple) -> bytes:

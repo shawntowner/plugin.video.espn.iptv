@@ -372,84 +372,7 @@
             </group>
         </category>
 
-        <!-- Category 4: IPTV Live TV Source -->
-        <category id="iptv_source" label="30500" help="30501">
-            <group id="iptv_playlist" label="30502">
-                <setting id="iptv_source_enabled" type="boolean" label="30510" help="30511">
-                    <level>0</level>
-                    <default>false</default>
-                    <control type="toggle"/>
-                </setting>
-                <setting id="iptv_source_type" type="integer" label="30110" help="30111">
-                    <level>0</level>
-                    <default>0</default>
-                    <constraints>
-                        <options>
-                            <option label="30112">0</option>
-                            <option label="30113">1</option>
-                        </options>
-                    </constraints>
-                    <control type="list" format="integer"/>
-                </setting>
-                <setting id="iptv_url" type="string" label="30114" help="30115">
-                    <level>0</level>
-                    <default/>
-                    <constraints>
-                        <allowempty>true</allowempty>
-                    </constraints>
-                    <dependencies>
-                        <dependency type="visible" setting="iptv_source_type" operator="is">0</dependency>
-                    </dependencies>
-                    <control type="edit" format="string">
-                        <heading>30114</heading>
-                    </control>
-                </setting>
-                <setting id="iptv_file" type="string" label="30116" help="30117">
-                    <level>0</level>
-                    <default/>
-                    <constraints>
-                        <allowempty>true</allowempty>
-                    </constraints>
-                    <dependencies>
-                        <dependency type="visible" setting="iptv_source_type" operator="is">1</dependency>
-                    </dependencies>
-                    <control type="button" format="file">
-                        <heading>30116</heading>
-                    </control>
-                </setting>
-                <setting id="iptv_clean_names" type="boolean" label="30512" help="30513">
-                    <level>0</level>
-                    <default>true</default>
-                    <control type="toggle"/>
-                </setting>
-            </group>
-            <group id="iptv_epg" label="30503">
-                <setting id="iptv_epg_source_type" type="integer" label="30514" help="30515">
-                    <level>0</level>
-                    <default>0</default>
-                    <constraints>
-                        <options>
-                            <option label="30520">0</option>
-                            <option label="30113">1</option>
-                            <option label="30112">2</option>
-                        </options>
-                    </constraints>
-                    <control type="list" format="integer"/>
-                </setting>
-                <setting id="iptv_epg_location" type="string" label="30516" help="30517">
-                    <level>0</level>
-                    <default/>
-                    <constraints>
-                        <allowempty>true</allowempty>
-                    </constraints>
-                    <control type="edit" format="string">
-                        <heading>30516</heading>
-                    </control>
-                </setting>
-            </group>
-        </category>
-
-        <!-- Category 5: VOD Library -->
+        <!-- Category 4: VOD Library -->
         <category id="vod" label="30600" help="30601">
             <group id="vod_playlist" label="30602">
                 <setting id="vod_enabled" type="boolean" label="30610" help="30611">
@@ -534,7 +457,7 @@
             </group>
         </category>
 
-        <!-- Category 6: PVR, IPTV Manager & Service -->
+        <!-- Category 5: PVR, IPTV Manager & Service -->
         <category id="pvr" label="30400" help="30401">
             <group id="iptv_manager" label="30402">
                 <setting id="iptv_enabled" type="boolean" label="30410" help="30411">

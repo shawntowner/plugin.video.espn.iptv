@@ -1,9 +1,10 @@
 """Kodi API bridge for settings, logging, notifications, and PVR IPTV Simple Client setup."""
 
+import gzip
 import json
 import os
-import shutil
 import urllib.parse
+import urllib.request
 from typing import Any, Dict, List, Optional, Tuple
 
 import xbmc
@@ -11,6 +12,16 @@ import xbmcaddon
 import xbmcgui
 import xbmcvfs
 
+from .generators import atomic_write_text
+from .iptvsimple_config import (
+    discover_config_paths,
+    extract_m3u_epg_location,
+    merge_epg_text,
+    merge_m3u_text,
+    merged_output_paths,
+    read_setting,
+    write_settings,
+)
 from .leagues import LEAGUES
 from .models import SyncConfig
 from .sync import EPG_OUT_FILENAME, M3U_OUT_FILENAME, resolve_output_dir
@@ -69,8 +80,6 @@ def load_config_from_kodi(addon: Optional[xbmcaddon.Addon] = None) -> SyncConfig
     hc_timeout = ad.getSettingInt("health_check_timeout")
     hc_max_candidates = ad.getSettingInt("health_check_max_candidates")
 
-    iptv_epg_source_type = ad.getSettingInt("iptv_epg_source_type")
-    raw_iptv_epg_location = ad.getSettingString("iptv_epg_location").strip()
     vod_library_dir = ad.getSettingString("vod_library_dir").strip()
 
     return SyncConfig(
@@ -102,18 +111,6 @@ def load_config_from_kodi(addon: Optional[xbmcaddon.Addon] = None) -> SyncConfig
         health_check_skip_unhealthy=ad.getSettingBool("health_check_skip_unhealthy"),
         health_check_cache_minutes=max(0, ad.getSettingInt("health_check_cache_minutes")),
         iptv_manager_enabled=ad.getSettingBool("iptv_enabled"),
-        # IPTV live TV source (separate playlist + XMLTV EPG)
-        iptv_enabled=ad.getSettingBool("iptv_source_enabled"),
-        iptv_source_type=ad.getSettingInt("iptv_source_type"),
-        iptv_url=ad.getSettingString("iptv_url").strip(),
-        iptv_file=translate_path(ad.getSettingString("iptv_file")).strip(),
-        iptv_clean_names=ad.getSettingBool("iptv_clean_names"),
-        iptv_epg_source_type=iptv_epg_source_type,
-        iptv_epg_location=(
-            translate_path(raw_iptv_epg_location)
-            if iptv_epg_source_type == 1
-            else raw_iptv_epg_location
-        ),
         # VOD source, metadata providers, and library export
         vod_enabled=ad.getSettingBool("vod_enabled"),
         vod_source_type=ad.getSettingInt("vod_source_type"),
@@ -166,29 +163,43 @@ def _iptvsimple_paths(config: SyncConfig) -> Tuple[str, str]:
     )
 
 
-def _read_iptvsimple_marker(config: SyncConfig) -> Dict[str, str]:
+def _read_iptvsimple_marker(config: SyncConfig) -> Dict[str, Any]:
     path = os.path.join(config.addon_data_dir, IPTV_SIMPLE_MARKER)
     try:
         with open(path, "r", encoding="utf-8") as f:
             data = json.load(f)
         if isinstance(data, dict):
-            return {str(k): str(v) for k, v in data.items()}
+            return data
     except (OSError, ValueError):
         pass
     return {}
 
 
-def _write_iptvsimple_marker(config: SyncConfig, m3u_path: str, epg_path: str) -> None:
+def _write_iptvsimple_marker(
+    config: SyncConfig,
+    m3u_path: str,
+    epg_path: str,
+    configs: Optional[Dict[str, Any]] = None,
+) -> None:
     try:
         path = os.path.join(config.addon_data_dir, IPTV_SIMPLE_MARKER)
         with open(path, "w", encoding="utf-8") as f:
-            json.dump({"m3u_path": m3u_path, "epg_path": epg_path}, f)
+            json.dump(
+                {
+                    "version": 2,
+                    "m3u_path": m3u_path,
+                    "epg_path": epg_path,
+                    "configs": configs or {},
+                },
+                f,
+                indent=2,
+            )
     except OSError:
         pass
 
 
 def _apply_iptvsimple_settings(m3u_path: str, epg_path: str) -> bool:
-    """Write M3U/EPG paths into pvr.iptvsimple, covering multi-instance setups."""
+    """Create/configure the default IPTV Simple instance when none exists."""
     pvr = xbmcaddon.Addon(IPTV_SIMPLE_ID)
     pvr.setSetting("m3uPathType", "0")  # Local path
     pvr.setSetting("m3uPath", m3u_path)
@@ -196,29 +207,168 @@ def _apply_iptvsimple_settings(m3u_path: str, epg_path: str) -> bool:
     pvr.setSetting("epgPath", epg_path)
     pvr.setSetting("m3uCache", "false")
     pvr.setSetting("epgCache", "false")
-
-    # Kodi 20+ multi-instance keeps per-instance XML files alongside settings.xml;
-    # mirror the default instance onto them so no manual instance setup is needed.
-    profile = translate_path(pvr.getAddonInfo("profile"))
-    settings_xml = os.path.join(profile, "settings.xml")
-    if os.path.isfile(settings_xml):
-        for name in os.listdir(profile):
-            if name.endswith(".xml") and name != "settings.xml":
-                try:
-                    shutil.copyfile(settings_xml, os.path.join(profile, name))
-                except OSError:
-                    pass
-
     return pvr.getSetting("m3uPath") == m3u_path and pvr.getSetting("epgPath") == epg_path
+
+
+def _read_text_location(location: str) -> str:
+    """Read a local or HTTP(S) playlist/EPG without changing the source."""
+    location = translate_path((location or "").strip())
+    if not location:
+        return ""
+    if location.lower().startswith(("http://", "https://")):
+        request = urllib.request.Request(
+            location, headers={"User-Agent": "Mozilla/5.0 (Kodi IPTV Simple Merge)"}
+        )
+        with urllib.request.urlopen(request, timeout=30) as response:
+            raw = response.read()
+    else:
+        with open(location, "rb") as f:
+            raw = f.read()
+    if raw[:2] == b"\x1f\x8b":
+        raw = gzip.decompress(raw)
+    return raw.decode("utf-8", errors="replace")
+
+
+def _same_location(first: str, second: str) -> bool:
+    if not first or not second:
+        return False
+    first = translate_path(first)
+    second = translate_path(second)
+    if first.lower().startswith(("http://", "https://")) or second.lower().startswith(
+        ("http://", "https://")
+    ):
+        return first == second
+    return os.path.normpath(first) == os.path.normpath(second)
+
+
+def _resolve_source_epg(source_m3u: str, source_epg: str, base_m3u: str) -> str:
+    """Resolve an EPG setting or M3U-header EPG relative to its playlist."""
+    location = source_epg or extract_m3u_epg_location(base_m3u)
+    if not location or location.lower().startswith(("http://", "https://", "special://")):
+        return location
+    if os.path.isabs(location):
+        return location
+    if source_m3u.lower().startswith(("http://", "https://")):
+        return urllib.parse.urljoin(source_m3u, location)
+    return os.path.join(os.path.dirname(translate_path(source_m3u)), location)
+
+
+def _merge_existing_iptvsimple_configs(
+    config: SyncConfig,
+    marker: Dict[str, Any],
+    generated_m3u_path: str,
+    generated_epg_path: str,
+    profile_dir: str,
+) -> Tuple[bool, Dict[str, Any], List[str], bool]:
+    """Merge sports into every existing instance, preserving its source files."""
+    changed = False
+    generated_m3u = _read_text_location(generated_m3u_path)
+    generated_epg = _read_text_location(generated_epg_path)
+    previous_configs = marker.get("configs") if isinstance(marker.get("configs"), dict) else {}
+    records: Dict[str, Any] = {}
+    errors: List[str] = []
+
+    def _write_merged(path: str, text: str) -> None:
+        nonlocal changed
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                if f.read() == text:
+                    return
+        except OSError:
+            pass
+        atomic_write_text(path, text)
+        changed = True
+
+    for config_path in discover_config_paths(profile_dir):
+        try:
+            current_m3u = read_setting(config_path, "m3uPath")
+            current_epg = read_setting(config_path, "epgPath")
+            previous = previous_configs.get(config_path) or {}
+            if not isinstance(previous, dict):
+                previous = {}
+
+            # On subsequent syncs, rebuild from the original source rather than
+            # appending to our own merged output.
+            if previous and _same_location(
+                current_m3u, str(previous.get("merged_m3u_path") or "")
+            ):
+                source_m3u = str(previous.get("source_m3u_path") or "")
+                source_epg = str(previous.get("source_epg_path") or "")
+            else:
+                source_m3u = current_m3u
+                source_epg = current_epg
+
+            if not source_m3u or _same_location(source_m3u, generated_m3u_path):
+                # An empty/already-generated config needs no merge.
+                values = {
+                    "m3uPathType": "0",
+                    "m3uPath": generated_m3u_path,
+                    "epgPathType": "0",
+                    "epgPath": generated_epg_path,
+                    "m3uCache": "false",
+                    "epgCache": "false",
+                }
+                if any(read_setting(config_path, key) != value for key, value in values.items()):
+                    changed = True
+                    write_settings(config_path, values)
+                records[config_path] = {
+                    "source_m3u_path": source_m3u,
+                    "source_epg_path": source_epg,
+                    "merged_m3u_path": generated_m3u_path,
+                    "merged_epg_path": generated_epg_path,
+                }
+                continue
+
+            base_m3u = _read_text_location(source_m3u)
+            source_epg = _resolve_source_epg(source_m3u, source_epg, base_m3u)
+            base_epg = ""
+            if source_epg and not _same_location(source_epg, generated_epg_path):
+                base_epg = _read_text_location(source_epg)
+
+            merged_m3u_path, merged_epg_path = merged_output_paths(
+                config_path, config.addon_data_dir
+            )
+            os.makedirs(os.path.dirname(merged_m3u_path), exist_ok=True)
+            _write_merged(
+                merged_m3u_path,
+                merge_m3u_text(base_m3u, generated_m3u, merged_epg_path),
+            )
+            _write_merged(
+                merged_epg_path,
+                merge_epg_text(base_epg, generated_epg),
+            )
+            values = {
+                "m3uPathType": "0",
+                "m3uPath": merged_m3u_path,
+                "epgPathType": "0",
+                "epgPath": merged_epg_path,
+                "m3uCache": "false",
+                "epgCache": "false",
+            }
+            if any(read_setting(config_path, key) != value for key, value in values.items()):
+                changed = True
+                write_settings(config_path, values)
+            records[config_path] = {
+                "source_m3u_path": source_m3u,
+                "source_epg_path": source_epg,
+                "merged_m3u_path": merged_m3u_path,
+                "merged_epg_path": merged_epg_path,
+            }
+        except Exception as exc:
+            errors.append(f"{os.path.basename(config_path)}: {exc}")
+            log_error(f"Could not merge IPTV Simple config {config_path}: {exc}")
+
+    return bool(records), records, errors, changed
 
 
 def ensure_iptvsimple_configured(
     config: SyncConfig, force: bool = False
 ) -> Tuple[bool, bool, str]:
-    """Point PVR IPTV Simple Client at the generated channels.m3u8/epg.xml.
+    """Add sports to existing IPTV Simple configs, or create a default config.
 
-    Returns (ok, changed, message). Idempotent: the output location is fixed, so
-    once configured, later calls are no-ops unless force=True.
+    Existing playlists are preserved in merged copies under the add-on data
+    directory. Returns (ok, changed, message), and is idempotent after the first
+    successful merge unless force=True.
     """
     m3u_path, epg_path = _iptvsimple_paths(config)
     if not xbmc.getCondVisibility(f"System.HasAddon({IPTV_SIMPLE_ID})"):
@@ -229,36 +379,71 @@ def ensure_iptvsimple_configured(
         )
 
     marker = _read_iptvsimple_marker(config)
-    if (
-        not force
+    pvr = xbmcaddon.Addon(IPTV_SIMPLE_ID)
+    profile_dir = translate_path(pvr.getAddonInfo("profile"))
+    config_paths = discover_config_paths(profile_dir)
+    marker_current = (
+        marker.get("version") == 2
         and marker.get("m3u_path") == m3u_path
         and marker.get("epg_path") == epg_path
-    ):
+    )
+    # A default config can keep pointing at the same files across syncs. Existing
+    # instances need their merged copies regenerated whenever sports change.
+    if not force and marker_current and not config_paths:
         return True, False, "already configured"
 
-    try:
-        ok = _apply_iptvsimple_settings(m3u_path, epg_path)
-    except Exception as exc:  # Kodi API behaviour varies by version
-        log_error(f"Failed to configure {IPTV_SIMPLE_ID}: {exc}")
-        ok = False
-
-    if not ok:
-        return False, False, (
-            "Could not write PVR IPTV Simple Client settings automatically.\n\n"
-            "Open PVR IPTV Simple Client -> Configure and set:\n"
-            "  Location: Local path\n"
-            f"  M3U Play List Path: {m3u_path}\n"
-            "  EPG Location: Local path\n"
-            f"  XMLTV Path: {epg_path}"
+    if not config_paths:
+        try:
+            ok = _apply_iptvsimple_settings(m3u_path, epg_path)
+        except Exception as exc:  # Kodi API behaviour varies by version
+            log_error(f"Failed to configure {IPTV_SIMPLE_ID}: {exc}")
+            ok = False
+        if not ok:
+            return False, False, (
+                "Could not create PVR IPTV Simple Client settings automatically.\n\n"
+                "Open PVR IPTV Simple Client -> Configure and set:\n"
+                "  Location: Local path\n"
+                f"  M3U Play List Path: {m3u_path}\n"
+                "  EPG Location: Local path\n"
+                f"  XMLTV Path: {epg_path}"
+            )
+        _write_iptvsimple_marker(config, m3u_path, epg_path, {})
+        return True, True, (
+            "Created a PVR IPTV Simple Client config for the generated sports channels:\n\n"
+            f"M3U:   {m3u_path}\nXMLTV: {epg_path}\n\n"
+            "Enable Live TV in Kodi settings (or restart Kodi) to load the channels."
         )
 
-    _write_iptvsimple_marker(config, m3u_path, epg_path)
-    return True, True, (
-        "PVR IPTV Simple Client is now pointed at the generated sports channels:\n\n"
-        f"M3U:   {m3u_path}\n"
-        f"XMLTV: {epg_path}\n\n"
+    try:
+        ok, records, errors, changed = _merge_existing_iptvsimple_configs(
+            config, marker, m3u_path, epg_path, profile_dir
+        )
+    except Exception as exc:
+        log_error(f"Failed to merge {IPTV_SIMPLE_ID} configs: {exc}")
+        return False, False, (
+            "Could not merge the generated sports channels into the existing "
+            "IPTV Simple Client configs. Run Refresh again after checking the log.\n\n"
+            + str(exc)
+        )
+
+    if not ok:
+        detail = "\n".join(errors) if errors else "No readable playlist configs were found."
+        return False, False, (
+            "Could not merge the generated sports channels into existing IPTV Simple "
+            f"Client configs.\n\n{detail}"
+        )
+
+    _write_iptvsimple_marker(config, m3u_path, epg_path, records)
+    if not force and marker_current and not changed and not errors:
+        return True, False, "already configured"
+    message = (
+        f"Added sports groups and channels to {len(records)} existing IPTV Simple "
+        "Client config(s). Your original playlists were preserved in merged copies.\n\n"
         "Enable Live TV in Kodi settings (or restart Kodi) to load the channels."
     )
+    if errors:
+        message += "\n\nSome configs were skipped:\n" + "\n".join(errors)
+    return True, True, message
 
 
 def configure_pvr_iptv_simple(config: SyncConfig) -> Tuple[bool, bool, str]:
@@ -287,7 +472,7 @@ def reload_iptv_manager(config: Optional[SyncConfig] = None) -> bool:
 
 
 def auto_configure_iptvsimple(config: SyncConfig, notify_on_change: bool = False) -> None:
-    """Post-sync hook: configure IPTV Simple Client once, then no-op."""
+    """Post-sync hook: create a default config or refresh existing merged playlists."""
     if not config.iptvsimple_auto_config:
         return
     try:

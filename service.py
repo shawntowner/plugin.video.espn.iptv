@@ -31,7 +31,7 @@ class SportsDBMonitor(xbmc.Monitor):
 def _run_background_sync(notify_user: bool = True) -> None:
     config = load_config_from_kodi()
     if not any_source_configured(config):
-        log("Skipping background sync: no sources configured yet (sports, IPTV, or VOD).")
+        log("Skipping background sync: no sources configured yet (sports or VOD).")
         return
     try:
         result = run_full_sync(
@@ -50,8 +50,6 @@ def _run_background_sync(notify_user: bool = True) -> None:
                     extra += f", {sr.health_promoted_count} upgraded"
                 extra += ")"
             parts.append(f"{len(sr.matched_channels)} sports channels{extra}")
-        if result.iptv_channels:
-            parts.append(f"{len(result.iptv_channels)} IPTV channels")
         if result.vod_counts:
             parts.append(
                 f"{sum(result.vod_counts.values())} VOD items exported"

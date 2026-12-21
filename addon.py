@@ -23,7 +23,6 @@ from resources.lib.kodi_bridge import (
     scan_video_library,
 )
 from resources.lib.pipeline import (
-    is_iptv_configured,
     is_sports_configured,
     is_vod_configured,
     run_full_sync,
@@ -88,20 +87,16 @@ def _handle_play(handle: int, channel_id: str) -> None:
 
 def _handle_refresh() -> None:
     config = load_config_from_kodi()
-    if not (
-        is_sports_configured(config)
-        or is_iptv_configured(config)
-        or is_vod_configured(config)
-    ):
+    if not (is_sports_configured(config) or is_vod_configured(config)):
         notify(
             "Please configure at least one source in settings: a sports playlist with "
-            "TheSportsDB API key, an IPTV live TV playlist, or a VOD playlist.",
+            "TheSportsDB API key and/or a VOD playlist.",
             error=True,
         )
         get_addon().openSettings()
         return
 
-    notify("Syncing all configured sources (sports, IPTV, VOD)...")
+    notify("Syncing configured sports and VOD sources...")
     try:
         result = run_full_sync(
             config,
@@ -120,12 +115,9 @@ def _handle_refresh() -> None:
                     extra += f", {sr.health_promoted_count} upgraded"
                 extra += ")"
             parts.append(f"{len(sr.matched_channels)} sports channels{extra}")
-        if result.iptv_channels:
-            parts.append(f"{len(result.iptv_channels)} IPTV channels")
         if result.vod_counts:
             parts.append(
                 f"{result.vod_counts.get('movie', 0)} movies / "
-                f"{result.vod_counts.get('show', 0)} shows / "
                 f"{result.vod_counts.get('adult', 0)} adult exported to library"
             )
         msg = "Generated " + " • ".join(parts) if parts else "Sync completed"
@@ -169,7 +161,7 @@ def _show_utility_menu(handle: int) -> None:
     """Minimal PVR utility menu when the user opens the add-on directly."""
     xbmcplugin.setPluginCategory(handle, "SportsDB Live Sports PVR")
     items = [
-        ("Refresh Channels, EPG & VOD Now", f"plugin://{ADDON_ID}/?action=refresh"),
+        ("Refresh Sports, EPG & VOD Now", f"plugin://{ADDON_ID}/?action=refresh"),
         ("View Last Sync & Match Report", f"plugin://{ADDON_ID}/?action=view_report"),
         ("Configure PVR IPTV Simple Client", f"plugin://{ADDON_ID}/?action=configure_iptvsimple"),
         ("Rescan Video Library (VOD)", f"plugin://{ADDON_ID}/?action=rescan_library"),

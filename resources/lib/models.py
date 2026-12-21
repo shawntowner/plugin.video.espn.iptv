@@ -158,7 +158,7 @@ class MatchedEventChannel:
 
 @dataclass
 class VodMetadata:
-    """Normalized metadata for one VOD item, from TMDB (movies/shows) or StashDB (adult)."""
+    """Normalized metadata for one VOD item, from TMDB (movies) or StashDB (adult)."""
 
     title: str = ""
     overview: str = ""
@@ -182,7 +182,7 @@ class VodItem:
     url: str
     group_title: str = ""
     tvg_logo: str = ""
-    category: str = "movie"  # movie, show, adult
+    category: str = "movie"  # movie or adult; show entries are skipped
     metadata: Optional[VodMetadata] = None
     season: int = 0
     episode: int = 0
@@ -238,7 +238,8 @@ class SyncConfig:
     )
     m3u_cache_minutes: int = 60
 
-    # IPTV live TV source: separate playlist + optional XMLTV EPG
+    # Deprecated legacy IPTV live-TV settings; retained for config compatibility.
+    # The sync pipeline no longer processes this separate source.
     iptv_enabled: bool = False
     iptv_source_type: int = 0  # 0=URL, 1=Local file
     iptv_url: str = ""
@@ -313,12 +314,12 @@ class SyncResult:
 
 @dataclass
 class FullSyncResult:
-    """Outcome of the combined three-source sync (sports + IPTV live TV + VOD)."""
+    """Outcome of the sports + metadata-matched VOD sync."""
 
     synced_at_utc: datetime
     sports_result: Optional[SyncResult] = None
     iptv_channels: List[IptvLiveChannel] = field(default_factory=list)
-    vod_counts: Dict[str, int] = field(default_factory=dict)  # movie/show/adult counts exported
+    vod_counts: Dict[str, int] = field(default_factory=dict)  # movie/adult counts exported
     errors: List[str] = field(default_factory=list)  # non-fatal per-source errors (IPTV/VOD)
     m3u_output_path: Optional[str] = None
     epg_output_path: Optional[str] = None

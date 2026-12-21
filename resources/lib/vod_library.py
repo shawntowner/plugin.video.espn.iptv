@@ -1,5 +1,8 @@
 """VOD classification, metadata enrichment, and Kodi library export.
 
+Only movies and adult VOD are exported. Movies must match TMDB and adult items
+must match StashDB; unmatched items are deliberately left out of the library.
+
 Kodi-independent: never imports xbmc/xbmcaddon/xbmcgui/xbmcvfs at module top
 level so unit tests run offline. Metadata clients (TmdbClient, StashDbClient)
 are accessed via duck typing; see the TYPE_CHECKING imports for their interfaces.
@@ -20,23 +23,16 @@ if TYPE_CHECKING:
     from .tmdb_client import TmdbClient
 
 MANIFEST_NAME = ".iptv_suite_manifest.json"
+MAX_VOD_M3U_ITEMS = 150
 
 # Filesystem-unsafe characters plus control characters.
 _UNSAFE_CHARS_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f\x7f]')
 _WHITESPACE_RE = re.compile(r"\s+")
 _TRAILING_DOTS_SPACES_RE = re.compile(r"[. ]+$")
-_EDGE_SEPARATORS = " |:-•·"
 
 _ADULT_KEYWORDS = ("xxx", "adult", "porn", "18+", "erotic")
 _SHOW_KEYWORDS = ("series", "show", "shows", "tv")
 _MOVIE_KEYWORDS = ("movie", "movies", "film", "films", "vod")
-
-# Season/episode patterns: S01E02, 1x02, "Season 1 Episode 2"
-_SxxEyy_RE = re.compile(r"\bS(\d{1,2})E(\d{1,3})\b", re.IGNORECASE)
-_NxNN_RE = re.compile(r"\b(\d{1,2})x(\d{1,3})\b")
-_SEASON_EPISODE_RE = re.compile(
-    r"\bSeason\s+(\d{1,2})\s+Episode\s+(\d{1,3})\b", re.IGNORECASE
-)
 _YEAR_RE = re.compile(r"\b((?:19|20)\d{2})\b")
 _DATE_YEAR_RE = re.compile(r"^(\d{4})")
 
@@ -44,12 +40,7 @@ _DOWNLOAD_HEADERS = {"User-Agent": "Mozilla/5.0 (Kodi VOD Library Export)"}
 
 
 def sanitize_folder_name(name: str) -> str:
-    """Make a string safe for use as a file/folder name.
-
-    Strips filesystem-unsafe characters (< > : " / \\ | ? * and control chars),
-    collapses whitespace, and strips trailing dots/spaces. Falls back to
-    "Untitled" when nothing usable remains.
-    """
+    """Make a string safe for use as a file/folder name."""
     text = _UNSAFE_CHARS_RE.sub("", name or "")
     text = _WHITESPACE_RE.sub(" ", text).strip()
     text = _TRAILING_DOTS_SPACES_RE.sub("", text)
@@ -57,10 +48,10 @@ def sanitize_folder_name(name: str) -> str:
 
 
 def classify_vod_item(channel: IPTVChannel) -> str:
-    """Classify a VOD playlist entry by group_title keywords.
+    """Return ``adult``, ``show``, or ``movie`` for a playlist group.
 
-    Returns "adult", "show", or "movie" (default). Adult is checked first,
-    then show, then movie.
+    Shows are still identified so the builder can skip them explicitly rather
+    than accidentally treating a TV-series group as a movie group.
     """
     group = (channel.group_title or "").lower()
     if any(keyword in group for keyword in _ADULT_KEYWORDS):
@@ -72,27 +63,7 @@ def classify_vod_item(channel: IPTVChannel) -> str:
     return "movie"
 
 
-def detect_season_episode(name: str) -> Tuple[int, int, str]:
-    """Detect S01E02 / 1x02 / "Season 1 Episode 2" patterns in a VOD entry name.
-
-    Returns (season, episode, title_with_code_removed), or (0, 0, name) when
-    no pattern is present.
-    """
-    text = name or ""
-    for pattern in (_SxxEyy_RE, _NxNN_RE, _SEASON_EPISODE_RE):
-        match = pattern.search(text)
-        if match:
-            season = int(match.group(1))
-            episode = int(match.group(2))
-            remainder = text[: match.start()] + " " + text[match.end() :]
-            remainder = _WHITESPACE_RE.sub(" ", remainder).strip()
-            remainder = remainder.strip(_EDGE_SEPARATORS).strip()
-            return season, episode, remainder or text
-    return 0, 0, text
-
-
 def _extract_year(name: str) -> str:
-    """Extract a 4-digit year (19xx/20xx) from a VOD entry name, if present."""
     match = _YEAR_RE.search(name or "")
     return match.group(1) if match else ""
 
@@ -102,19 +73,20 @@ def build_vod_items(
     tmdb: "Optional[TmdbClient]" = None,
     stashdb: "Optional[StashDbClient]" = None,
 ) -> Tuple[List[VodItem], List[str]]:
-    """Build classified VodItems from playlist channels and enrich metadata.
+    """Build metadata-matched movie and adult items from the newest M3U entries.
 
-    Adult entries are looked up via stashdb.search_scene, movies via
-    tmdb.search_movie (with a year extracted from the name when present), and
-    shows via tmdb.search_tv. The query is the cleaned item name with any
-    SxxEyy code removed. Metadata lookup failures never raise; unexpected
-    exception messages are collected into the returned errors list.
+    The M3U is treated as append-ordered, so only its last 150 entries are
+    processed. TV shows and entries without a TMDB/StashDB match are skipped;
+    metadata lookup failures are collected without aborting the export.
     """
     items: List[VodItem] = []
     errors: List[str] = []
-    for channel in channels:
-        cleaned = normalize_channel_name(channel.name) or channel.name
+    for channel in channels[-MAX_VOD_M3U_ITEMS:]:
         category = classify_vod_item(channel)
+        if category == "show":
+            continue
+
+        cleaned = normalize_channel_name(channel.name) or channel.name
         item = VodItem(
             name=cleaned,
             url=channel.url,
@@ -122,28 +94,19 @@ def build_vod_items(
             tvg_logo=channel.tvg_logo,
             category=category,
         )
-        season, episode, base_title = detect_season_episode(cleaned)
-        if category == "show" and (season or episode):
-            item.season = season
-            item.episode = episode
-            item.episode_title = base_title
-        query = base_title or cleaned
+        query = cleaned
         try:
             metadata: Optional[VodMetadata] = None
             if category == "adult":
                 if stashdb is not None:
                     metadata = stashdb.search_scene(query)
-            elif category == "show":
-                if tmdb is not None:
-                    metadata = tmdb.search_tv(query)
-            else:
-                if tmdb is not None:
-                    metadata = tmdb.search_movie(query, _extract_year(cleaned))
+            elif tmdb is not None:
+                metadata = tmdb.search_movie(query, _extract_year(cleaned))
             if metadata is not None:
                 item.metadata = metadata
+                items.append(item)
         except Exception as exc:  # never raise on metadata lookup failure
             errors.append(f"{cleaned}: {exc}")
-        items.append(item)
     return items, errors
 
 
@@ -238,40 +201,6 @@ def _movie_nfo(
     return "\n".join(lines) + "\n"
 
 
-def _tvshow_nfo(title: str, metadata: Optional[VodMetadata]) -> str:
-    lines = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', "<tvshow>"]
-    lines.append(f"  <title>{escape(title)}</title>")
-    if metadata is not None:
-        if metadata.overview:
-            lines.append(f"  <plot>{escape(metadata.overview)}</plot>")
-        lines.extend(_genres_xml(metadata))
-        uniqueid = _uniqueid_xml(metadata, "tmdb")
-        if uniqueid:
-            lines.append(uniqueid)
-    lines.append("</tvshow>")
-    return "\n".join(lines) + "\n"
-
-
-def _episodedetails_nfo(
-    title: str, season: int, episode: int, metadata: Optional[VodMetadata]
-) -> str:
-    lines = [
-        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
-        "<episodedetails>",
-    ]
-    lines.append(f"  <title>{escape(title)}</title>")
-    if metadata is not None and metadata.overview:
-        lines.append(f"  <plot>{escape(metadata.overview)}</plot>")
-    lines.append(f"  <season>{season}</season>")
-    lines.append(f"  <episode>{episode}</episode>")
-    if metadata is not None:
-        uniqueid = _uniqueid_xml(metadata, "tmdb")
-        if uniqueid:
-            lines.append(uniqueid)
-    lines.append("</episodedetails>")
-    return "\n".join(lines) + "\n"
-
-
 def _item_title(item: VodItem) -> str:
     if item.metadata is not None and item.metadata.title:
         return item.metadata.title
@@ -300,43 +229,6 @@ def _export_movie_item(
     if metadata is not None:
         _download_art(metadata.poster_url, library_dir, f"{base}/poster.jpg", http_get_bytes, generated)
         _download_art(metadata.fanart_url, library_dir, f"{base}/fanart.jpg", http_get_bytes, generated)
-
-
-def _export_show_item(
-    item: VodItem,
-    library_dir: str,
-    http_get_bytes: Optional[Callable[[str, Dict[str, str]], bytes]],
-    generated: set,
-    finalized_shows: set,
-) -> None:
-    metadata = item.metadata
-    title = _item_title(item)
-    safe_show = sanitize_folder_name(title)
-    show_dir = f"TV Shows/{safe_show}"
-
-    if item.season and item.episode:
-        ep_title = item.episode_title or item.name or f"Episode {item.episode:02d}"
-        ep_base = f"S{item.season:02d}E{item.episode:02d} - {sanitize_folder_name(ep_title)}"
-        season_dir = f"{show_dir}/Season {item.season:02d}"
-        _write_text(library_dir, f"{season_dir}/{ep_base}.strm", item.url, generated)
-        _write_text(
-            library_dir,
-            f"{season_dir}/{ep_base}.nfo",
-            _episodedetails_nfo(ep_title, item.season, item.episode, metadata),
-            generated,
-        )
-    else:
-        _write_text(library_dir, f"{show_dir}/{safe_show}.strm", item.url, generated)
-
-    # tvshow.nfo and show-level art are written once per show
-    if show_dir not in finalized_shows:
-        finalized_shows.add(show_dir)
-        _write_text(
-            library_dir, f"{show_dir}/tvshow.nfo", _tvshow_nfo(title, metadata), generated
-        )
-        if metadata is not None:
-            _download_art(metadata.poster_url, library_dir, f"{show_dir}/poster.jpg", http_get_bytes, generated)
-            _download_art(metadata.fanart_url, library_dir, f"{show_dir}/fanart.jpg", http_get_bytes, generated)
 
 
 def _export_adult_item(
@@ -416,29 +308,28 @@ def export_vod_library(
     http_get_bytes: Optional[Callable[[str, Dict[str, str]], bytes]] = None,
     scan_callback: Optional[Callable[[], None]] = None,
 ) -> Dict[str, int]:
-    """Export VodItems as a Kodi library of .strm/.nfo files under library_dir.
+    """Export only metadata-matched movies and adult items as Kodi library files.
 
     Layout:
       Movies/<Title> (Year)/<Title>.strm|.nfo + poster.jpg/fanart.jpg
-      TV Shows/<Show>/Season XX/SXXEXX - <Episode>.strm|.nfo + tvshow.nfo
-      TV Shows/<Show>/<Show>.strm + tvshow.nfo + art (shows without episodes)
       Adult/<Title>/<Title>.strm|.nfo + poster.jpg
 
-    Maintains .iptv_suite_manifest.json so stale files from previous exports
-    are removed on re-export. Returns per-category export counts.
+    The manifest removes stale files from earlier exports, including files from
+    the old TV-show layout, without touching unrelated user files.
     """
     os.makedirs(library_dir, exist_ok=True)
     generated: set = set()
-    counts = {"movie": 0, "show": 0, "adult": 0}
-    finalized_shows: set = set()
+    counts = {"movie": 0, "adult": 0}
 
     for item in items:
-        category = item.category if item.category in counts else "movie"
+        category = item.category
+        # Keep this guard here as well as in build_vod_items so direct callers
+        # cannot accidentally write unmatched or TV-show items to disk.
+        if item.metadata is None or category not in counts:
+            continue
         counts[category] += 1
         if category == "adult":
             _export_adult_item(item, library_dir, http_get_bytes, generated)
-        elif category == "show":
-            _export_show_item(item, library_dir, http_get_bytes, generated, finalized_shows)
         else:
             _export_movie_item(item, library_dir, http_get_bytes, generated)
 
