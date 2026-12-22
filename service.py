@@ -11,7 +11,6 @@ from resources.lib.kodi_bridge import (
     log,
     log_error,
     notify,
-    reload_iptv_manager,
     scan_video_library,
 )
 from resources.lib.pipeline import any_source_configured, run_full_sync
@@ -37,7 +36,6 @@ def _run_background_sync(notify_user: bool = True) -> None:
         result = run_full_sync(
             config,
             scan_callback=scan_video_library,
-            on_generated=lambda: reload_iptv_manager(config),
             log=log,
         )
         parts = []

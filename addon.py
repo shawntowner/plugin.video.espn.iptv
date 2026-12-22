@@ -72,7 +72,6 @@ def _handle_play(handle: int, channel_id: str) -> None:
             config,
             max_age_seconds=0,
             refresh_if_stale=True,
-            on_generated=lambda: reload_iptv_manager(config),
         )
         entry = (cache.get("stream_map") or {}).get(channel_id)
 
