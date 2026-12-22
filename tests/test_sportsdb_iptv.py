@@ -778,6 +778,7 @@ class TestIptvSimpleAutoConfig(unittest.TestCase):
         fake_xbmcgui = types.ModuleType("xbmcgui")
         fake_xbmcgui.NOTIFICATION_INFO = "info"
         fake_xbmcgui.NOTIFICATION_ERROR = "error"
+        fake_xbmcgui.ListItem = object
         fake_xbmcvfs = types.ModuleType("xbmcvfs")
         fake_xbmcvfs.translatePath = lambda p: p
 
@@ -802,70 +803,44 @@ class TestIptvSimpleAutoConfig(unittest.TestCase):
             else:
                 sys.modules[name] = prev
 
-    def test_existing_instance_is_merged_and_refreshed(self) -> None:
+    def test_creates_direct_config_and_mirrors_instances(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             addon_data = os.path.join(tmpdir, "addon_data")
             pvr_profile = os.path.join(tmpdir, "pvr_profile")
             os.makedirs(addon_data)
             os.makedirs(pvr_profile)
-            generated_m3u = os.path.join(addon_data, "channels.m3u8")
-            generated_epg = os.path.join(addon_data, "epg.xml")
-            original_m3u = os.path.join(tmpdir, "original.m3u")
-            original_epg = os.path.join(tmpdir, "original.xml")
-            with open(original_m3u, "w", encoding="utf-8") as f:
-                f.write('#EXTM3U\n#EXTINF:-1 tvg-id="old" group-title="News",Old News\nhttp://old\n')
-            with open(original_epg, "w", encoding="utf-8") as f:
-                f.write('<tv><channel id="old"><display-name>Old News</display-name></channel><programme channel="old" start="20260101000000 +0000"><title>Old programme</title></programme></tv>')
-            with open(generated_m3u, "w", encoding="utf-8") as f:
-                f.write('#EXTM3U\n#EXTINF:-1 tvg-id="sports_1" group-title="Live Sports;NBA",Sports Game\nhttp://sports\n')
-            with open(generated_epg, "w", encoding="utf-8") as f:
-                f.write('<tv><channel id="sports_1"><display-name>Sports Game</display-name></channel><programme channel="sports_1" start="20260102000000 +0000"><title>Sports programme</title></programme></tv>')
-
+            settings_xml = os.path.join(pvr_profile, "settings.xml")
             instance_xml = os.path.join(pvr_profile, "instance-settings-1.xml")
+            with open(settings_xml, "w", encoding="utf-8") as f:
+                f.write('<settings version="2"><setting id="m3uPath">/generated</setting></settings>')
             with open(instance_xml, "w", encoding="utf-8") as f:
-                f.write(f'''<settings version="1"><section id="pvr.iptvsimple"><group id="general">
-                <setting id="m3uPath" type="string"><value>{original_m3u}</value></setting>
-                <setting id="epgPath" type="string"><value>{original_epg}</value></setting>
-                <setting id="otherSetting" type="string"><value>keep-me</value></setting>
-                </group></section></settings>''')
+                f.write('<settings version="2"><setting id="m3uPath">/old</setting></settings>')
 
-            kb, saved = self._load_bridge(pvr_profile, {})
+            pvr_settings = {}
+            kb, saved = self._load_bridge(pvr_profile, pvr_settings)
             try:
                 cfg = SyncConfig(addon_data_dir=addon_data, output_dir=addon_data)
                 ok, changed, _message = kb.ensure_iptvsimple_configured(cfg)
                 self.assertTrue(ok)
                 self.assertTrue(changed)
-                merged_m3u = kb.read_setting(instance_xml, "m3uPath")
-                merged_epg = kb.read_setting(instance_xml, "epgPath")
-                self.assertNotEqual(merged_m3u, original_m3u)
-                self.assertEqual(kb.read_setting(instance_xml, "otherSetting"), "keep-me")
-                with open(original_m3u, encoding="utf-8") as f:
-                    self.assertIn("Old News", f.read())
-                with open(merged_m3u, encoding="utf-8") as f:
-                    merged_text = f.read()
-                self.assertIn("Old News", merged_text)
-                self.assertIn("Sports Game", merged_text)
-                with open(merged_epg, encoding="utf-8") as f:
-                    merged_epg_text = f.read()
-                self.assertIn("Old programme", merged_epg_text)
-                self.assertIn("Sports programme", merged_epg_text)
+                self.assertEqual(pvr_settings["m3uPathType"], "0")
+                self.assertEqual(pvr_settings["m3uPath"], os.path.join(addon_data, "channels.m3u8"))
+                self.assertEqual(pvr_settings["epgPathType"], "0")
+                self.assertEqual(pvr_settings["epgPath"], os.path.join(addon_data, "epg.xml"))
+                self.assertEqual(pvr_settings["m3uCache"], "false")
+                self.assertEqual(pvr_settings["epgCache"], "false")
+                with open(instance_xml, encoding="utf-8") as f:
+                    self.assertIn("/generated", f.read())
 
-                # An unchanged second pass is a no-op.
+                # Second call is a no-op once configured.
                 ok, changed, _message = kb.ensure_iptvsimple_configured(cfg)
                 self.assertTrue(ok)
                 self.assertFalse(changed)
 
-                # A later sports refresh updates the merged copy, not the original.
-                with open(generated_m3u, "a", encoding="utf-8") as f:
-                    f.write('#EXTINF:-1 tvg-id="sports_2" group-title="Live Sports;NFL",Second Game\nhttp://sports2\n')
-                ok, changed, _message = kb.ensure_iptvsimple_configured(cfg)
+                # Manual configure reapplies even when marker matches.
+                ok, changed, _message = kb.configure_pvr_iptv_simple(cfg)
                 self.assertTrue(ok)
                 self.assertTrue(changed)
-                with open(merged_m3u, encoding="utf-8") as f:
-                    refreshed = f.read()
-                self.assertEqual(refreshed.count("Sports Game"), 1)
-                self.assertIn("Second Game", refreshed)
-                self.assertIn("Old News", refreshed)
             finally:
                 self._restore_bridge(saved)
 

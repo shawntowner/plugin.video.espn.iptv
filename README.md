@@ -7,7 +7,7 @@ A Kodi add-on (Kodi 19 Matrix / 20 Nexus / 21 Omega / 22 Piers) with two content
 | **Sports playlist** | Fetches sporting events through **TheSportsDB v2**, matches broadcasts against your sports M3U/M3U8 playlist, checks stream health, and generates live channels plus XMLTV EPG | Kodi Live TV / PVR and IPTV Manager |
 | **VOD playlist** | Processes the **last 150 entries** in the VOD M3U, keeps **Movies** and **Adult** items, and exports only items with a **TMDB** or **StashDB** metadata match | Kodi Movies and Videos libraries |
 
-Regular IPTV live-TV playlists and TV-show VOD are not imported. Sports channels are written to a sports-only `channels.m3u8` + `epg.xml` and can be merged into existing PVR IPTV Simple Client playlists.
+Regular IPTV live-TV playlists and TV-show VOD are not imported. Sports channels are written to a sports-only `channels.m3u8` + `epg.xml` and PVR IPTV Simple Client is configured directly to use them.
 
 > **Optional API keys:** TheSportsDB v2 (sports), TMDB (movie metadata), and a free StashDB app key (adult metadata).
 
@@ -66,12 +66,12 @@ After a sync, the add-on writes to `special://profile/addon_data/plugin.video.es
 
 ### Integrate with PVR IPTV Simple Client
 
-The add-on preserves existing IPTV Simple Client playlists:
+The add-on creates/configures its own PVR IPTV Simple Client settings directly:
 
-- For each existing `settings.xml` / `instance-settings-*.xml` config with a playlist, it reads that playlist and XMLTV EPG, adds the generated sports groups/channels and programmes, and writes merged copies under the add-on data folder in `iptvsimple_merged/`.
-- The original playlist and EPG files are not modified. Repeat syncs rebuild from the original source, so sports entries are not duplicated.
-- If no IPTV Simple Client config exists, the add-on creates/configures the default instance with the generated sports `channels.m3u8` and `epg.xml`.
-- Disable **Auto-configure PVR IPTV Simple Client** if you want to manage these configs manually. You can also use **Configure PVR IPTV Simple Client** to reapply the merge.
+- It sets `m3uPath` and `epgPath` in `pvr.iptvsimple` to the generated `channels.m3u8` and `epg.xml` in the add-on data folder (disabling M3U/EPG caching).
+- On Kodi 20+ multi-instance setups, `settings.xml` is mirrored onto per-instance XML files in the `pvr.iptvsimple` profile directory.
+- Auto-configuration runs once after the first sync; later syncs keep the same paths and no-op unless you run **Configure PVR IPTV Simple Client** manually.
+- Disable **Auto-configure PVR IPTV Simple Client** if you want to manage `pvr.iptvsimple` manually.
 
 Restart Kodi or reload Live TV after changing configs if channels do not appear immediately.
 

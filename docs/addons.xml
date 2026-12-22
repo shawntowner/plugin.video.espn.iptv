@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <addons>
-    <addon id="plugin.video.espn.iptv" name="IPTV Suite PVR" version="3.1.0" provider-name="townhaus">
+    <addon id="plugin.video.espn.iptv" name="IPTV Suite PVR" version="3.1.1" provider-name="townhaus">
         <requires>
             <import addon="xbmc.python" version="3.0.0" />
             <import addon="script.module.pil" optional="true" />
@@ -13,7 +13,7 @@
         <extension point="xbmc.service" library="service.py" />
         <extension point="xbmc.addon.metadata">
             <summary lang="en_GB">Live sports PVR with metadata-matched movie and adult VOD library import</summary>
-            <description lang="en_GB">Generates live sports channels + EPG from TheSportsDB v2 schedules matched against your sports M3U playlist, and exports the newest 150 VOD M3U entries as Kodi movie/adult .strm + .nfo items only when TMDB or StashDB metadata matches. Sports groups and channels are merged into existing PVR IPTV Simple Client playlists or a new config, and are also available to IPTV Manager.</description>
+            <description lang="en_GB">Generates live sports channels + EPG from TheSportsDB v2 schedules matched against your sports M3U playlist, and exports the newest 150 VOD M3U entries as Kodi movie/adult .strm + .nfo items only when TMDB or StashDB metadata matches. Sports groups and channels are configured directly in PVR IPTV Simple Client and are also available to IPTV Manager.</description>
             <disclaimer lang="en_GB">This add-on does not host or provide any IPTV streams. You must supply your own M3U/M3U8 playlists. TMDB and StashDB metadata require their own free API keys.</disclaimer>
             <platform>all</platform>
             <license>MIT</license>
