@@ -34,7 +34,30 @@ _ADULT_KEYWORDS = ("xxx", "adult", "porn", "18+", "erotic")
 _SHOW_KEYWORDS = ("series", "show", "shows", "tv")
 _MOVIE_KEYWORDS = ("movie", "movies", "film", "films", "vod")
 _YEAR_RE = re.compile(r"\b((?:19|20)\d{2})\b")
+_WRAPPED_YEAR_RE = re.compile(r"[\(\[\{]\s*((?:19|20)\d{2})\s*[\)\]\}]")
+_TRAILING_YEAR_RE = re.compile(r"(?:\s+|[-|:/•·]+)((?:19|20)\d{2})\s*$")
 _DATE_YEAR_RE = re.compile(r"^(\d{4})")
+_BRACKETED_CONTENT_RE = re.compile(r"\([^()]*\)|\[[^\[\]]*\]|\{[^{}]*\}")
+_STRAY_BRACKETS_RE = re.compile(r"[\(\)\[\]\{\}]")
+_FILE_EXT_RE = re.compile(
+    r"\.(?:mp4|mkv|avi|mov|wmv|flv|ts|m3u8|m4v|webm|mpg|mpeg|iso)$",
+    re.IGNORECASE,
+)
+_DOT_UNDERSCORE_RE = re.compile(r"[_.]+")
+_DANGLING_SEP_RE = re.compile(r"^[\s\|\-:/•·,]+|[\s\|\-:/•·,]+$")
+_VOD_NOISE_RE = re.compile(
+    r"\b("
+    r"WEB[\s\-]?DL|WEB[\s\-]?RIP|BLU[\s\-]?RAY|BD[\s\-]?RIP|BR[\s\-]?RIP|"
+    r"DVD[\s\-]?RIP|DVD[\s\-]?SCR|HD[\s\-]?RIP|HDTV|PDTV|TELESYNC|CAM|"
+    r"SCREENER|REMUX|PROPER|REPACK|EXTENDED|UNRATED|THEATRICAL|IMAX|"
+    r"DIRECTOR'?S?\s+CUT|HDR(?:10\+?)?|DOLBY\s+VISION|ATMOS|DTS[\s\-]?HD|DTS|"
+    r"TRUEHD|EAC3|AC3|DDP?\s?5\s?1|AAC|FLAC|MP3|"
+    r"X264|X265|H\s?264|H\s?265|HEVC|AVC|AV1|10BIT|8BIT|"
+    r"2160P|1080P|1080I|720P|576P|480P|4K|UHD|FHD|HD|SD|LQ|"
+    r"60FPS|50FPS|30FPS|RAW|MULTI|DUAL|DUBBED|SUBBED|VOSTFR|UNCUT|3D|XXX|VR"
+    r")\b",
+    re.IGNORECASE,
+)
 
 _DOWNLOAD_HEADERS = {"User-Agent": "Mozilla/5.0 (Kodi VOD Library Export)"}
 
@@ -64,8 +87,41 @@ def classify_vod_item(channel: IPTVChannel) -> str:
 
 
 def _extract_year(name: str) -> str:
-    match = _YEAR_RE.search(name or "")
-    return match.group(1) if match else ""
+    text = name or ""
+    wrapped = _WRAPPED_YEAR_RE.findall(text)
+    if wrapped:
+        return wrapped[-1]
+    matches = _YEAR_RE.findall(text)
+    return matches[-1] if matches else ""
+
+
+def clean_vod_search_name(name: str) -> str:
+    """Clean an IPTV VOD stream name for TMDB/StashDB metadata search.
+
+    Removes file extensions, anything inside brackets/parentheses/braces,
+    leading region/number prefixes, quality/release/codec tags, dots/underscores,
+    dangling separators, and trailing release years (when other text remains).
+    """
+    text = (name or "").strip()
+    text = _FILE_EXT_RE.sub("", text)
+    # Iteratively strip nested (...), [...], and {...} groups.
+    for _ in range(5):
+        updated = _BRACKETED_CONTENT_RE.sub(" ", text)
+        if updated == text:
+            break
+        text = updated
+    text = _STRAY_BRACKETS_RE.sub(" ", text)
+    text = normalize_channel_name(text)
+    text = _DOT_UNDERSCORE_RE.sub(" ", text)
+    text = _VOD_NOISE_RE.sub(" ", text)
+    text = _DANGLING_SEP_RE.sub("", text)
+    text = _WHITESPACE_RE.sub(" ", text).strip()
+
+    without_year = _TRAILING_YEAR_RE.sub("", text)
+    without_year = _DANGLING_SEP_RE.sub("", without_year).strip()
+    if without_year:
+        text = without_year
+    return text
 
 
 def build_vod_items(
@@ -86,7 +142,12 @@ def build_vod_items(
         if category == "show":
             continue
 
-        cleaned = normalize_channel_name(channel.name) or channel.name
+        year = _extract_year(channel.name)
+        cleaned = (
+            clean_vod_search_name(channel.name)
+            or normalize_channel_name(channel.name)
+            or channel.name
+        )
         item = VodItem(
             name=cleaned,
             url=channel.url,
@@ -94,14 +155,13 @@ def build_vod_items(
             tvg_logo=channel.tvg_logo,
             category=category,
         )
-        query = cleaned
         try:
             metadata: Optional[VodMetadata] = None
             if category == "adult":
                 if stashdb is not None:
-                    metadata = stashdb.search_scene(query)
+                    metadata = stashdb.search_scene(cleaned)
             elif tmdb is not None:
-                metadata = tmdb.search_movie(query, _extract_year(cleaned))
+                metadata = tmdb.search_movie(cleaned, year)
             if metadata is not None:
                 item.metadata = metadata
                 items.append(item)

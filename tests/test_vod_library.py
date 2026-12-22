@@ -16,6 +16,7 @@ from resources.lib.vod_library import (
     MAX_VOD_M3U_ITEMS,
     build_vod_items,
     classify_vod_item,
+    clean_vod_search_name,
     export_vod_library,
     sanitize_folder_name,
 )
@@ -109,6 +110,26 @@ class TestClassifyVodItem(unittest.TestCase):
             self.assertEqual(classify_vod_item(make_channel("X", group)), "movie", group)
 
 
+class TestCleanVodSearchName(unittest.TestCase):
+    def test_strips_brackets_parens_extensions_and_release_noise(self) -> None:
+        cases = [
+            ("Inception (2010) [1080p] [MULTI-SUB]", "Inception"),
+            ("The Matrix (1999) (Extended Cut) 4K HDR", "The Matrix"),
+            ("Movie.Name.2021.1080p.WEB-DL.x264.mkv", "Movie Name"),
+            ("US | Great Movie [FHD] {H265}", "Great Movie"),
+            ("[NEW] Some_Movie_2022_BluRay_REMUX.mp4", "Some Movie"),
+            ("Studio - Scene Title (2024) [720p] [XXX]", "Studio - Scene Title"),
+            ("1917 (2019) [1080p]", "1917"),
+            ("1917", "1917"),
+            ("2001 A Space Odyssey (1968)", "2001 A Space Odyssey"),
+            ("Spider-Man: No Way Home [2021] (IMAX)", "Spider-Man: No Way Home"),
+            ("Nested [(HD)] Title {extra (tag)}", "Nested Title"),
+            ("Unclosed [Title (2020)", "Unclosed Title"),
+        ]
+        for raw, expected in cases:
+            self.assertEqual(clean_vod_search_name(raw), expected, raw)
+
+
 class TestBuildVodItems(unittest.TestCase):
     def test_only_matched_movies_and_adult_are_returned(self) -> None:
         tmdb = StubTmdbClient()
@@ -116,17 +137,22 @@ class TestBuildVodItems(unittest.TestCase):
         channels = [
             make_channel("Some Movie 2020", "Movies", url="http://x/movie.mp4"),
             make_channel("Stub Show S01E02", "TV Series", url="http://x/ep.mp4"),
-            make_channel("Stub Scene", "XXX Adult", url="http://x/scene.mp4"),
-            make_channel("Unmatched Movie", "Movies"),
-            make_channel("Unmatched Scene", "XXX"),
+            make_channel("Stub Scene (2024) [1080p]", "XXX Adult", url="http://x/scene.mp4"),
+            make_channel("Unmatched Movie [CAM] (2023)", "Movies"),
+            make_channel("Unmatched Scene [720p] {VR}", "XXX"),
         ]
         items, errors = build_vod_items(channels, tmdb=tmdb, stashdb=stashdb)
         self.assertEqual(errors, [])
         self.assertEqual([item.category for item in items], ["movie", "adult"])
         self.assertEqual(items[0].metadata.title, "Stub Movie")
         self.assertEqual(items[1].metadata.title, "Stub Scene")
-        self.assertEqual(tmdb.movie_calls, [("Some Movie 2020", "2020"), ("Unmatched Movie", "")])
+        self.assertEqual(tmdb.movie_calls, [("Some Movie", "2020"), ("Unmatched Movie", "2023")])
         self.assertEqual(stashdb.scene_calls, ["Stub Scene", "Unmatched Scene"])
+
+    def test_year_extraction_prefers_wrapped_or_last_year(self) -> None:
+        tmdb = StubTmdbClient()
+        build_vod_items([make_channel("2001 A Space Odyssey (1968) [4K]", "Movies")], tmdb=tmdb)
+        self.assertEqual(tmdb.movie_calls, [("2001 A Space Odyssey", "1968")])
 
     def test_only_last_150_m3u_entries_are_processed(self) -> None:
         tmdb = StubTmdbClient()
